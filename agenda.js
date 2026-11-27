@@ -21,6 +21,10 @@ const titularNombreInput = formulario.querySelector("[name='nombre']");
 const titularTelefonoInput = formulario.querySelector("[name='telefono']");
 const fechaInput = document.getElementById("fecha-cita");
 const horaInput = document.getElementById("hora-cita");
+const modalidadInput = document.getElementById("modalidad-servicio");
+const domicilioCampos = document.getElementById("domicilio-campos");
+const zonaDomicilioInput = document.getElementById("zona-domicilio");
+const direccionDomicilioInput = document.getElementById("direccion-domicilio");
 const referidasLista = document.getElementById("referidas-lista");
 const tiempoTotal = document.getElementById("tiempo-total");
 const disponibilidadMensaje = document.getElementById("agenda-disponibilidad");
@@ -28,10 +32,14 @@ const agendaMensaje = document.getElementById("agenda-mensaje");
 const enlacesCalendario = document.getElementById("agenda-enlaces-calendario");
 const googleCalendarLink = document.getElementById("agenda-google-calendar");
 const descargarIcsLink = document.getElementById("agenda-descargar-ics");
+const resumenConfirmacion = document.getElementById("agenda-resumen-confirmacion");
+const whatsappConfirmacion = document.getElementById("agenda-confirmar-whatsapp");
 const submitButton = document.getElementById("reservar-cita");
 const SERVICIOS_MANOS = new Set(["Manicure", "Nivelación", "Softgel", "Jelly", "Dual", "Acrílico"]);
 const SERVICIOS_PIES = new Set(["Pedicure", "Quiropedia", "Láser"]);
 let duracionTotal = 0;
+let duracionServiciosBase = 0;
+let minutosTraslado = 0;
 let cargaDisponibilidad = 0;
 let horaSeleccionada = "";
 
@@ -72,7 +80,7 @@ function fechaIcs(fecha) {
 	return fecha.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 }
 
-function crearEnlacesCalendario({ fecha, hora, duracion, nombre, telefono, servicios, acompanantes, notas }) {
+function crearEnlacesCalendario({ fecha, hora, duracion, nombre, telefono, servicios, acompanantes, notas, modalidad, zonaDomicilio, direccionDomicilio }) {
 	const [anio, mes, dia] = fecha.split("-").map(Number);
 	const [horas, minutos] = hora.split(":").map(Number);
 	const inicio = new Date(anio, mes - 1, dia, horas, minutos);
@@ -86,6 +94,9 @@ function crearEnlacesCalendario({ fecha, hora, duracion, nombre, telefono, servi
 		`Teléfono: ${telefono || "No indicado"}`,
 		`Servicios: ${servicios}`,
 		`Duración: ${formatoDuracion(duracion)}`,
+		`Modalidad: ${modalidad === "domicilio" ? `Servicio a domicilio · ${zonaDomicilio}` : "En el estudio (MayNails Studio)"}`,
+		direccionDomicilio ? `Dirección: ${direccionDomicilio}` : "",
+		"Toda cancelación o reprogramación debe realizarse con al menos 24 horas de anticipación.",
 		`Acompañantes: ${acompanantes || "Ninguna"}`,
 		notas ? `Notas: ${notas}` : ""
 	].filter(Boolean).join("\n");
@@ -205,13 +216,31 @@ function personasDeReserva() {
 
 function actualizarDuracion() {
 	const personas = personasDeReserva();
-	duracionTotal = personas.reduce((total, persona) => total + duracionServicios(persona.servicios), 0);
+	duracionServiciosBase = personas.reduce((total, persona) => total + duracionServicios(persona.servicios), 0);
+	minutosTraslado = modalidadInput.value === "domicilio"
+		? Number(zonaDomicilioInput.selectedOptions[0]?.dataset.minutos || 0)
+		: 0;
+	duracionTotal = duracionServiciosBase + minutosTraslado;
 	document.getElementById("servicios-titular-resumen").textContent = `Servicio: ${tipoServicios(personas[0].servicios)}.`;
 	for (const [indice, elemento] of [...referidasLista.querySelectorAll(".agenda-acompanante")].entries()) {
 		elemento.querySelector(".agenda-resumen-persona").textContent = `Servicio: ${tipoServicios(personas[indice + 1].servicios)}.`;
 	}
-	tiempoTotal.textContent = `Tiempo total reservado: ${formatoDuracion(duracionTotal)}`;
+	tiempoTotal.textContent = `Tiempo total reservado${minutosTraslado ? " (incluye traslado de ida y vuelta)" : ""}: ${formatoDuracion(duracionTotal)}`;
 	actualizarDisponibilidad();
+}
+
+function actualizarModalidadDomicilio() {
+	const esDomicilio = modalidadInput.value === "domicilio";
+	domicilioCampos.hidden = !esDomicilio;
+	zonaDomicilioInput.disabled = !esDomicilio;
+	direccionDomicilioInput.disabled = !esDomicilio;
+	zonaDomicilioInput.required = esDomicilio;
+	direccionDomicilioInput.required = esDomicilio;
+	if (!esDomicilio) {
+		zonaDomicilioInput.value = "";
+		direccionDomicilioInput.value = "";
+	}
+	actualizarDuracion();
 }
 
 function agregarAcompanante() {
@@ -267,6 +296,10 @@ async function actualizarDisponibilidad() {
 	const horaPrevia = horaInput.value || horaSeleccionada;
 	horaInput.replaceChildren(new Option("Selecciona fecha y servicios", ""));
 	horaInput.disabled = true;
+	if (modalidadInput.value === "domicilio" && !zonaDomicilioInput.value) {
+		mostrarMensaje(disponibilidadMensaje, "Selecciona la zona de traslado para calcular la duración total.");
+		return;
+	}
 	if (!fecha || !duracionTotal) {
 		mostrarMensaje(disponibilidadMensaje, fecha ? "Selecciona al menos un servicio para cada persona." : "");
 		return;
@@ -377,6 +410,8 @@ async function actualizarDisponibilidad() {
 }
 
 document.getElementById("agregar-referida").addEventListener("click", agregarAcompanante);
+modalidadInput.addEventListener("change", actualizarModalidadDomicilio);
+zonaDomicilioInput.addEventListener("change", actualizarDuracion);
 formulario.addEventListener("change", (evento) => {
 	if (evento.target !== horaInput) actualizarDuracion();
 });
@@ -421,6 +456,13 @@ formulario.addEventListener("submit", async (evento) => {
 		mostrarMensaje(agendaMensaje, "Cada persona debe registrar un teléfono distinto; no repitas el teléfono de la titular.", true);
 		return;
 	}
+	const modalidad = modalidadInput.value;
+	const zonaDomicilio = modalidad === "domicilio" ? zonaDomicilioInput.value : "";
+	const direccionDomicilio = modalidad === "domicilio" ? direccionDomicilioInput.value.trim() : "";
+	if (modalidad === "domicilio" && (!zonaDomicilio || !minutosTraslado || direccionDomicilio.length < 5)) {
+		mostrarMensaje(agendaMensaje, "Selecciona la zona de traslado e ingresa la dirección exacta con una referencia.", true);
+		return;
+	}
 	if (!fechaInput.value || !horaInput.value || !duracionTotal) {
 		mostrarMensaje(agendaMensaje, "Selecciona los servicios, una fecha y un horario disponible.", true);
 		return;
@@ -433,6 +475,8 @@ formulario.addEventListener("submit", async (evento) => {
 	submitButton.disabled = true;
 	mostrarMensaje(agendaMensaje, "Confirmando disponibilidad y enviando tu solicitud…");
 	enlacesCalendario.hidden = true;
+	resumenConfirmacion.hidden = true;
+	whatsappConfirmacion.hidden = true;
 	try {
 		const fecha = fechaInput.value;
 		const hora = horaInput.value;
@@ -469,6 +513,9 @@ formulario.addEventListener("submit", async (evento) => {
 				servicios,
 				participantes: personas.length,
 				ocupacionIds: idsOcupacion,
+				modalidad,
+				zonaDomicilio,
+				minutosTraslado,
 				creadaEn: serverTimestamp()
 			});
 			transaccion.set(datosRef, {
@@ -480,7 +527,11 @@ formulario.addEventListener("submit", async (evento) => {
 					telefonoNormalizado: telefono,
 					...(email ? { email } : {})
 				},
-				referidas: personas.slice(1)
+				referidas: personas.slice(1),
+				modalidad,
+				zonaDomicilio,
+				minutosTraslado,
+				direccionDomicilio
 			});
 			for (let indice = 0; indice < idsOcupacion.length; indice += 1) {
 				const minuto = inicioMinutos + indice * 30;
@@ -502,7 +553,10 @@ formulario.addEventListener("submit", async (evento) => {
 				telefono,
 				servicios: resumenServicios,
 				acompanantes,
-				notas
+				notas,
+				modalidad,
+				zonaDomicilio,
+				direccionDomicilio
 			});
 			mostrarEnlacesCalendario(enlaces);
 		} catch (error) {
@@ -519,10 +573,25 @@ formulario.addEventListener("submit", async (evento) => {
 			servicios: resumenServicios,
 			duracion: formatoDuracion(duracionTotal),
 			acompanantes: acompanantes || "Ninguna",
+			modalidad: modalidad === "domicilio" ? `Servicio a domicilio · ${zonaDomicilio}` : "En el estudio (MayNails Studio)",
+			direccion_domicilio: direccionDomicilio || "No aplica",
+			minutos_traslado: minutosTraslado,
+			politica_cancelacion: "Toda cancelación o reprogramación debe realizarse con al menos 24 horas de anticipación para poder liberar ese espacio para otra persona.",
 			notas: notas || "Sin notas",
 			google_calendar_url: enlaces.google_calendar_url || "",
 			ics_data_url: enlaces.ics_data_url || ""
 		};
+		const mensajeWhatsApp = [
+			`Hola, solicito confirmar mi cita en MayNails Studio para el ${fecha} a las ${hora}.`,
+			`Servicios: ${resumenServicios}.`,
+			`Modalidad: ${modalidad === "domicilio" ? `Servicio a domicilio · ${zonaDomicilio}` : "En el estudio (MayNails Studio)"}.`,
+			direccionDomicilio ? `Dirección: ${direccionDomicilio}.` : "",
+			"Toda cancelación o reprogramación debe realizarse con al menos 24 horas de anticipación para poder liberar ese espacio para otra persona."
+		].filter(Boolean).join("\n");
+		whatsappConfirmacion.href = `https://wa.me/584242079359?text=${encodeURIComponent(mensajeWhatsApp)}`;
+		whatsappConfirmacion.hidden = false;
+		resumenConfirmacion.textContent = `Solicitud enviada para ${fecha} a las ${hora}. ${modalidad === "domicilio" ? `Servicio a domicilio en zona ${zonaDomicilio}, dirección: ${direccionDomicilio}. Se reservaron ${formatoDuracion(duracionTotal)}, incluidos ${formatoDuracion(minutosTraslado)} de traslado ida y vuelta.` : "Modalidad: en el estudio."} Recuerda que toda cancelación o reprogramación requiere al menos 24 horas de anticipación para liberar el espacio.`;
+		resumenConfirmacion.hidden = false;
 
 		// Envío incondicional a la administradora sin bloquear la confirmación a la clienta
 		enviarCorreoDirecto(parametrosCorreo, "la administradora (mayracmarin25@gmail.com)");
@@ -534,6 +603,7 @@ formulario.addEventListener("submit", async (evento) => {
 		}
 		formulario.reset();
 		referidasLista.replaceChildren();
+		actualizarModalidadDomicilio();
 		fechaInput.min = fechaLocal();
 		horaInput.replaceChildren(new Option("Selecciona primero la fecha y los servicios", ""));
 		horaSeleccionada = "";

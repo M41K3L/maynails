@@ -88,6 +88,11 @@
 						<span>Balance neto</span>
 						<strong id="balance-neto">$0.00</strong>
 					</article>
+					<article class="caja-card caja-card-fiados">
+						<span>Por cobrar (Fiados)</span>
+						<strong id="total-por-cobrar">$0.00</strong>
+						<button id="ir-cuentas-por-cobrar" class="caja-link-rapido" type="button">Ver cuentas por cobrar</button>
+					</article>
 				</div>
 				<div class="caja-metodos" aria-label="Ingresos por método de pago">
 					<h3>Ingresos por método de pago</h3>
@@ -129,12 +134,24 @@
 					<label>Servicio / concepto
 						<input name="concepto" type="text" maxlength="120" required>
 					</label>
-					<label id="editar-categoria-servicio-campo">Categoría / Servicio
-						<select name="categoria" required>
-							<option value="Manicure">Manicure</option><option value="Nivelación">Nivelación</option><option value="Sistema Softgel">Sistema Softgel</option><option value="Sistema Acrílico">Sistema Acrílico</option><option value="Láser">Láser</option><option value="Retiro de Sistema">Retiro de Sistema</option><option value="Uña adicional">Uña adicional</option>
-							<option value="Manicura">Manicura</option><option value="Sistema Jelly">Sistema Jelly</option><option value="Sistema Dual">Sistema Dual</option><option value="Pedicure">Pedicure</option><option value="Quiropedia">Quiropedia</option><option value="Tratamiento Láser">Tratamiento Láser</option><option value="Insumos/Gastos">Insumos/Gastos</option>
-						</select>
-					</label>
+					<div id="editar-categoria-servicio-campo" class="caja-categorias-gasto-contenedor">
+						<span class="caja-gasto-titulo">Servicios realizados (puedes seleccionar varios)</span>
+						<input type="hidden" name="categoria">
+						<div class="caja-gastos-checkboxes">
+							<label class="caja-gasto-check"><input type="checkbox" name="editarServiciosCheck" value="Manicure"> Manicure</label>
+							<label class="caja-gasto-check"><input type="checkbox" name="editarServiciosCheck" value="Nivelación"> Nivelación</label>
+							<label class="caja-gasto-check"><input type="checkbox" name="editarServiciosCheck" value="Sistema Softgel"> Sistema Softgel</label>
+							<label class="caja-gasto-check"><input type="checkbox" name="editarServiciosCheck" value="Sistema Acrílico"> Sistema Acrílico</label>
+							<label class="caja-gasto-check"><input type="checkbox" name="editarServiciosCheck" value="Láser"> Láser</label>
+							<label class="caja-gasto-check"><input type="checkbox" name="editarServiciosCheck" value="Retiro de Sistema"> Retiro de Sistema</label>
+							<label class="caja-gasto-check"><input type="checkbox" name="editarServiciosCheck" value="Uña adicional"> Uña adicional</label>
+							<label class="caja-gasto-check"><input type="checkbox" name="editarServiciosCheck" value="Sistema Jelly"> Sistema Jelly</label>
+							<label class="caja-gasto-check"><input type="checkbox" name="editarServiciosCheck" value="Sistema Dual"> Sistema Dual</label>
+							<label class="caja-gasto-check"><input type="checkbox" name="editarServiciosCheck" value="Pedicure"> Pedicure</label>
+							<label class="caja-gasto-check"><input type="checkbox" name="editarServiciosCheck" value="Quiropedia"> Quiropedia</label>
+							<label class="caja-gasto-check"><input type="checkbox" name="editarServiciosCheck" value="Tratamiento Láser"> Tratamiento Láser</label>
+						</div>
+					</div>
 					<div id="editar-categoria-gasto-campo" class="caja-categorias-gasto-contenedor" hidden>
 						<span class="caja-gasto-titulo">Categorías de gasto (marca con chulito una o varias)</span>
 						<div class="caja-gastos-checkboxes">
@@ -181,24 +198,24 @@
 					<label>Concepto / Clienta
 						<input name="concepto" type="text" maxlength="120" placeholder="Ej. Manicura — Ana" required>
 					</label>
-					<label id="categoria-servicio-campo">Categoría / Servicio
-						<select name="categoria" required>
-							<option value="Manicure">Manicure</option>
-							<option value="Nivelación">Nivelación</option>
-							<option value="Sistema Softgel">Sistema Softgel</option>
-							<option value="Sistema Acrílico">Sistema Acrílico</option>
-							<option value="Láser">Láser</option>
-							<option value="Retiro de Sistema">Retiro de Sistema</option>
-							<option value="Uña adicional">Uña adicional</option>
-							<option value="Manicura">Manicura</option>
-							<option value="Sistema Jelly">Sistema Jelly</option>
-							<option value="Sistema Dual">Sistema Dual</option>
-							<option value="Pedicure">Pedicure</option>
-							<option value="Quiropedia">Quiropedia</option>
-							<option value="Tratamiento Láser">Tratamiento Láser</option>
-							<option value="Insumos/Gastos">Insumos/Gastos</option>
-						</select>
-					</label>
+					<div id="categoria-servicio-campo" class="caja-categorias-gasto-contenedor">
+						<span class="caja-gasto-titulo">Servicios realizados (puedes seleccionar varios)</span>
+						<input type="hidden" name="categoria">
+						<div class="caja-gastos-checkboxes">
+							<label class="caja-gasto-check"><input type="checkbox" name="serviciosCheck" value="Manicure"> Manicure</label>
+							<label class="caja-gasto-check"><input type="checkbox" name="serviciosCheck" value="Nivelación"> Nivelación</label>
+							<label class="caja-gasto-check"><input type="checkbox" name="serviciosCheck" value="Sistema Softgel"> Sistema Softgel</label>
+							<label class="caja-gasto-check"><input type="checkbox" name="serviciosCheck" value="Sistema Acrílico"> Sistema Acrílico</label>
+							<label class="caja-gasto-check"><input type="checkbox" name="serviciosCheck" value="Láser"> Láser</label>
+							<label class="caja-gasto-check"><input type="checkbox" name="serviciosCheck" value="Retiro de Sistema"> Retiro de Sistema</label>
+							<label class="caja-gasto-check"><input type="checkbox" name="serviciosCheck" value="Uña adicional"> Uña adicional</label>
+							<label class="caja-gasto-check"><input type="checkbox" name="serviciosCheck" value="Sistema Jelly"> Sistema Jelly</label>
+							<label class="caja-gasto-check"><input type="checkbox" name="serviciosCheck" value="Sistema Dual"> Sistema Dual</label>
+							<label class="caja-gasto-check"><input type="checkbox" name="serviciosCheck" value="Pedicure"> Pedicure</label>
+							<label class="caja-gasto-check"><input type="checkbox" name="serviciosCheck" value="Quiropedia"> Quiropedia</label>
+							<label class="caja-gasto-check"><input type="checkbox" name="serviciosCheck" value="Tratamiento Láser"> Tratamiento Láser</label>
+						</div>
+					</div>
 					<div id="categoria-gasto-campo" class="caja-categorias-gasto-contenedor" hidden>
 						<span class="caja-gasto-titulo">Categorías de gasto (marca con chulito una o varias)</span>
 						<div class="caja-gastos-checkboxes">
@@ -230,6 +247,18 @@
 							<option value="">Selecciona una clienta registrada</option>
 						</select>
 					</label>
+					<label class="admin-deuda-checkbox">
+						<input id="marcar-fiado" name="marcarFiado" type="checkbox">
+						Marcar como Fiado / Pago pendiente (Cuenta por cobrar)
+					</label>
+					<div id="clienta-fiado-nueva-campo" class="agenda-campos" hidden>
+						<label for="clienta-fiado-nombre">Nombre de la nueva clienta
+							<input id="clienta-fiado-nombre" name="clientaFiadoNombre" type="text" maxlength="100" autocomplete="off">
+						</label>
+						<label for="clienta-fiado-telefono">Teléfono (opcional)
+							<input id="clienta-fiado-telefono" name="clientaFiadoTelefono" type="tel" inputmode="tel" maxlength="24" autocomplete="off">
+						</label>
+					</div>
 					<div id="monto-bs-campos" class="caja-conversion-campos" hidden>
 						<label>Monto en Bolívares (Bs)
 							<input name="montoBs" type="text" inputmode="decimal" placeholder="0.00">
@@ -650,7 +679,7 @@
 						<h3 class="agenda-subtitulo-citas">Citas activas y próximas (<span id="cont-citas-activas">0</span>)</h3>
 						<div class="caja-tabla-contenedor">
 							<table class="caja-tabla agenda-citas-tabla">
-								<thead><tr><th>Fecha y hora</th><th>Clienta</th><th>Servicios</th><th>Duración</th><th>Estado</th><th>Acción</th></tr></thead>
+								<thead><tr><th>Fecha y hora</th><th>Clienta</th><th>Servicios</th><th>Modalidad / dirección</th><th>Duración</th><th>Estado</th><th>Acción</th></tr></thead>
 								<tbody id="agenda-citas-lista"></tbody>
 							</table>
 							<p id="agenda-citas-vacio" class="caja-vacio">No hay citas activas o próximas registradas.</p>
@@ -664,7 +693,7 @@
 							<div class="admin-collapsible-interior">
 								<div class="caja-tabla-contenedor" style="margin-top: 14px;">
 									<table class="caja-tabla agenda-citas-tabla">
-										<thead><tr><th>Fecha y hora</th><th>Clienta</th><th>Servicios</th><th>Duración</th><th>Estado</th><th>Acción</th></tr></thead>
+										<thead><tr><th>Fecha y hora</th><th>Clienta</th><th>Servicios</th><th>Modalidad / dirección</th><th>Duración</th><th>Estado</th><th>Acción</th></tr></thead>
 										<tbody id="agenda-citas-archivadas-lista"></tbody>
 									</table>
 									<p id="agenda-citas-archivadas-vacio" class="caja-vacio">No hay citas anteriores ni canceladas.</p>

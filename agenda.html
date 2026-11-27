@@ -60,9 +60,33 @@
 					</div>
 					<div id="referidas-lista"></div>
 				</section>
+				<fieldset class="agenda-grupo">
+					<legend>Modalidad del servicio</legend>
+					<label>¿Dónde deseas recibir el servicio?
+						<select id="modalidad-servicio" name="modalidad" required>
+							<option value="estudio">En el estudio (MayNails Studio)</option>
+							<option value="domicilio">Servicio a domicilio</option>
+						</select>
+					</label>
+					<div id="domicilio-campos" class="agenda-campos agenda-domicilio-campos" hidden>
+						<label>Zona de traslado (referencia desde Las Adjuntas, Caracas)
+							<select id="zona-domicilio" name="zonaDomicilio" disabled>
+								<option value="">Selecciona tu zona</option>
+								<option value="cercana" data-minutos="60">Zona Cercana (Las Adjuntas, Macarao, Ruiz Pineda, Caricuao, Antímano) · +60 min</option>
+								<option value="intermedia" data-minutos="90">Zona Intermedia / Centro (La Yaguara, El Paraíso, Plaza Venezuela, Sabana Grande, Chacaíto) · +90 min</option>
+								<option value="lejana" data-minutos="120">Zona Lejana / Este (Chacao, Altamira, Los Dos Caminos, La California, Petare) · +120 min</option>
+							</select>
+						</label>
+						<label>Dirección exacta y punto de referencia
+							<textarea id="direccion-domicilio" name="direccionDomicilio" rows="3" maxlength="500" autocomplete="street-address" disabled></textarea>
+						</label>
+						<p class="agenda-aviso-domicilio">El servicio a domicilio incluye un cargo adicional por traslado y pasaje según la zona, el cual se confirmará al validar tu cita.</p>
+					</div>
+				</fieldset>
 				<div class="agenda-resumen" aria-live="polite">
 					<strong id="tiempo-total">Tiempo total reservado: 0 horas y 0 minutos</strong>
 				</div>
+				<p class="agenda-aviso-cancelacion">Toda cancelación o reprogramación debe realizarse con al menos 24 horas de anticipación para poder liberar ese espacio para otra persona.</p>
 				<fieldset class="agenda-grupo">
 					<legend>Fecha y hora</legend>
 					<div class="agenda-campos agenda-campos-horario">
@@ -80,8 +104,11 @@
 				<label class="agenda-notas">Notas para el estudio (opcional)
 					<textarea name="notas" rows="3" maxlength="500" placeholder="Cuéntanos si necesitas considerar algo para tu cita."></textarea>
 				</label>
+				<p class="agenda-aviso-cancelacion">Recuerda: toda cancelación o reprogramación debe realizarse con al menos 24 horas de anticipación para poder liberar ese espacio para otra persona.</p>
 				<button id="reservar-cita" class="boton agenda-submit" type="submit">Solicitar reserva</button>
 				<p id="agenda-mensaje" class="agenda-mensaje" role="status" aria-live="polite"></p>
+				<p id="agenda-resumen-confirmacion" class="agenda-resumen-confirmacion" role="status" aria-live="polite" hidden></p>
+				<a id="agenda-confirmar-whatsapp" class="boton agenda-whatsapp-confirmacion" href="#" target="_blank" rel="noopener" hidden>Enviar solicitud por WhatsApp</a>
 				<div id="agenda-enlaces-calendario" class="agenda-enlaces-calendario" hidden>
 					<p>Guarda la fecha en tu calendario:</p>
 					<a id="agenda-google-calendar" class="boton" target="_blank" rel="noopener">Añadir a Google Calendar</a>

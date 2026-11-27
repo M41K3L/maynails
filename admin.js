@@ -53,6 +53,7 @@ const CATEGORIAS = [
 	"Tratamiento Láser",
 	"Insumos/Gastos"
 ];
+const CATEGORIAS_SERVICIO = CATEGORIAS.filter((categoria) => categoria !== "Insumos/Gastos");
 const CATEGORIAS_GASTO = [
 	"Renta del local",
 	"Internet",
@@ -97,6 +98,8 @@ const montoUsdPreview = document.getElementById("monto-usd-calculado");
 const montoBsPreview = document.getElementById("monto-bs-calculado");
 const montoUsdDivisaPreview = document.getElementById("monto-usd-divisa-calculado");
 const categoriaGastoCampo = document.getElementById("categoria-gasto-campo");
+const categoriaServicioCampo = document.getElementById("categoria-servicio-campo");
+const editarCategoriaServicioCampo = document.getElementById("editar-categoria-servicio-campo");
 const formularioEdicion = document.getElementById("editar-movimiento-form");
 const filtroTipoMovimiento = document.getElementById("filtro-tipo-movimiento");
 const filtroFechaMovimiento = document.getElementById("filtro-fecha-movimiento");
@@ -217,8 +220,13 @@ const clubRegistrarAbonoButton = document.getElementById("club-registrar-abono")
 const clientasDeudaLista = document.getElementById("clientas-deuda-lista");
 const clientasDeudaVacio = document.getElementById("clientas-deuda-vacio");
 const filtroDeudaClientas = document.getElementById("filtro-deuda-clientas");
+const irCuentasPorCobrar = document.getElementById("ir-cuentas-por-cobrar");
 const clientaFiadoCampo = document.getElementById("clienta-fiado-campo");
 const clientaFiadoSelect = document.getElementById("clienta-fiado");
+const marcarFiadoInput = document.getElementById("marcar-fiado");
+const clientaFiadoNuevaCampo = document.getElementById("clienta-fiado-nueva-campo");
+const clientaFiadoNombreInput = document.getElementById("clienta-fiado-nombre");
+const clientaFiadoTelefonoInput = document.getElementById("clienta-fiado-telefono");
 const fidelidadRef = collection(db, "fidelidad");
 const configRef = collection(db, "config_agenda");
 const citasRef = collection(db, "citas");
@@ -762,9 +770,14 @@ function actualizarGraficas() {
 		const ingresosPeriodo = movimientosFiltrados.filter((m) => m.tipo === "ingreso" && !m.esFiado && m.metodo !== METODO_FIADO);
 
 		for (const mov of ingresosPeriodo) {
-			const cat = mov.categoria || "Otros servicios";
+			const servicios = Array.isArray(mov.servicios) && mov.servicios.length
+				? mov.servicios
+				: String(mov.categoria || "Otros servicios").split(",").map((servicio) => servicio.trim()).filter(Boolean);
 			const monto = Number(mov.montoUsd || mov.equivalenteUsd || 0);
-			mapaServicios.set(cat, (mapaServicios.get(cat) || 0) + monto);
+			const montoPorServicio = monto / servicios.length;
+			for (const servicio of servicios) {
+				mapaServicios.set(servicio, (mapaServicios.get(servicio) || 0) + montoPorServicio);
+			}
 		}
 
 		// Si hay pocos movimientos de ingresos, complementar con citas atendidas
@@ -1123,12 +1136,13 @@ function exportarXlsx() {
 	}
 
 	const filasMovimientos = [
-		["Fecha", "Tipo", "Concepto / Clienta", "Categoría / Servicio", "Categoría de gasto", "Método de pago", "Monto USD equivalente", "Monto en divisa", "Divisa", "Monto Bs", "Tasa aplicada", "Tipo de tasa"],
+		["Fecha", "Tipo", "Concepto / Clienta", "Categoría / Servicio", "Servicios", "Categoría de gasto", "Método de pago", "Monto USD equivalente", "Monto en divisa", "Divisa", "Monto Bs", "Tasa aplicada", "Tipo de tasa"],
 		...movimientosOrdenados.map((item) => [
 			item.fecha,
 			item.esFiado ? "Fiado pendiente" : item.tipo === "ingreso" ? "Ingreso" : "Egreso / Gasto",
 			item.concepto,
 			item.categoria,
+			Array.isArray(item.servicios) ? item.servicios.join(", ") : item.categoria,
 			item.categoriaGasto || (Array.isArray(item.categoriasGasto) ? item.categoriasGasto.join(", ") : ""),
 			item.metodo,
 			item.montoUsd,
@@ -1141,12 +1155,12 @@ function exportarXlsx() {
 	];
 	const hojaMovimientos = XLSX.utils.aoa_to_sheet(filasMovimientos);
 	hojaMovimientos["!cols"] = [
-		{ wch: 13 }, { wch: 16 }, { wch: 30 }, { wch: 24 }, { wch: 30 }, { wch: 20 },
-		{ wch: 20 }, { wch: 18 }, { wch: 12 }, { wch: 18 }, { wch: 18 }, { wch: 14 }
+		{ wch: 13 }, { wch: 16 }, { wch: 30 }, { wch: 24 }, { wch: 30 }, { wch: 30 },
+		{ wch: 20 }, { wch: 20 }, { wch: 18 }, { wch: 12 }, { wch: 18 }, { wch: 18 }, { wch: 14 }
 	];
-	hojaMovimientos["!autofilter"] = { ref: `A1:L${filasMovimientos.length}` };
+	hojaMovimientos["!autofilter"] = { ref: `A1:M${filasMovimientos.length}` };
 	for (let fila = 2; fila <= filasMovimientos.length; fila += 1) {
-		for (const columna of ["G", "H", "J", "K"]) {
+		for (const columna of ["H", "I", "K", "L"]) {
 			const celda = hojaMovimientos[`${columna}${fila}`];
 			if (celda && typeof celda.v === "number") celda.z = "#,##0.00";
 		}
@@ -1279,17 +1293,50 @@ function marcarCategoriasGasto(formulario, valores) {
 	}
 }
 
-function mostrarCategoriaGasto(formulario, campo, valores = null) {
+function obtenerServiciosMovimiento(formulario) {
+	const nombreInput = formulario === formularioEdicion ? "editarServiciosCheck" : "serviciosCheck";
+	return [...formulario.querySelectorAll(`input[name="${nombreInput}"]:checked`)]
+		.map((checkbox) => checkbox.value)
+		.filter((servicio) => CATEGORIAS_SERVICIO.includes(servicio));
+}
+
+function marcarServiciosMovimiento(formulario, valores) {
+	const nombreInput = formulario === formularioEdicion ? "editarServiciosCheck" : "serviciosCheck";
+	const servicios = Array.isArray(valores)
+		? valores
+		: typeof valores === "string" && valores.trim()
+			? valores.split(",").map((servicio) => servicio.trim()).filter(Boolean)
+			: [];
+	for (const checkbox of formulario.querySelectorAll(`input[name="${nombreInput}"]`)) {
+		checkbox.checked = servicios.includes(checkbox.value);
+	}
+	actualizarCategoriaMovimiento(formulario);
+}
+
+function actualizarCategoriaMovimiento(formulario) {
 	const esGasto = formulario.elements.tipo.value === "gasto";
-	campo.hidden = !esGasto;
+	const servicios = obtenerServiciosMovimiento(formulario);
+	formulario.elements.categoria.value = esGasto ? "Insumos/Gastos" : servicios.join(", ");
+}
+
+function mostrarCategoriaGasto(formulario, valores = null) {
+	const esGasto = formulario.elements.tipo.value === "gasto";
+	const campoServicio = formulario === formularioEdicion ? editarCategoriaServicioCampo : categoriaServicioCampo;
+	const campoGasto = formulario === formularioEdicion
+		? document.getElementById("editar-categoria-gasto-campo")
+		: categoriaGastoCampo;
+	campoServicio.hidden = esGasto;
+	campoGasto.hidden = !esGasto;
 	if (!esGasto) {
 		marcarCategoriasGasto(formulario, []);
+		if (valores !== null) marcarServiciosMovimiento(formulario, valores);
 	} else if (valores !== null) {
 		marcarCategoriasGasto(formulario, valores);
+		marcarServiciosMovimiento(formulario, []);
+	} else {
+		marcarServiciosMovimiento(formulario, []);
 	}
-	if (formulario === form && esGasto) {
-		formulario.elements.categoria.value = "Insumos/Gastos";
-	}
+	actualizarCategoriaMovimiento(formulario);
 }
 
 function actualizarCamposEdicion() {
@@ -1333,9 +1380,10 @@ function editarMovimiento(id) {
 	formularioEdicion.elements.fecha.value = movimiento.fecha;
 	formularioEdicion.elements.tipo.value = tipoNormalizado;
 	formularioEdicion.elements.concepto.value = movimiento.concepto;
-	formularioEdicion.elements.categoria.value = CATEGORIAS.includes(movimiento.categoria)
-		? movimiento.categoria
-		: "Insumos/Gastos";
+	const serviciosIniciales = Array.isArray(movimiento.servicios) && movimiento.servicios.length
+		? movimiento.servicios
+		: typeof movimiento.categoria === "string" ? movimiento.categoria.split(",").map((servicio) => servicio.trim()) : [];
+	formularioEdicion.elements.categoria.value = movimiento.categoria || "Insumos/Gastos";
 	formularioEdicion.elements.metodo.value = movimiento.metodo;
 	formularioEdicion.elements.montoUsd.value = movimiento.montoDivisa ?? movimiento.montoUsd;
 	formularioEdicion.elements.montoBs.value = Number.isFinite(movimiento.montoBs) ? movimiento.montoBs : "";
@@ -1345,7 +1393,7 @@ function editarMovimiento(id) {
 	const catsIniciales = Array.isArray(movimiento.categoriasGasto) && movimiento.categoriasGasto.length > 0
 		? movimiento.categoriasGasto
 		: movimiento.categoriaGasto;
-	mostrarCategoriaGasto(formularioEdicion, document.getElementById("editar-categoria-gasto-campo"), catsIniciales);
+	mostrarCategoriaGasto(formularioEdicion, tipoNormalizado === "gasto" ? catsIniciales : serviciosIniciales);
 	actualizarCamposEdicion();
 	window.setTimeout(() => {
 		formularioEdicion.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -1358,14 +1406,27 @@ function cancelarEdicion() {
 	if (guardandoEdicionMovimiento) return;
 	formularioEdicion.reset();
 	marcarCategoriasGasto(formularioEdicion, []);
+	marcarServiciosMovimiento(formularioEdicion, []);
 	formularioEdicion.hidden = true;
 	movimientoEditandoId = null;
 }
 
-form.elements.tipo.addEventListener("change", () => mostrarCategoriaGasto(form, categoriaGastoCampo));
-formularioEdicion.elements.tipo.addEventListener("change", () =>
-	mostrarCategoriaGasto(formularioEdicion, document.getElementById("editar-categoria-gasto-campo"))
-);
+form.elements.tipo.addEventListener("change", () => {
+	if (form.elements.tipo.value === "gasto" && form.elements.metodo.value === METODO_FIADO) {
+		form.elements.metodo.value = "Pago Móvil";
+		marcarFiadoInput.checked = false;
+		actualizarCamposFiado();
+	}
+	mostrarCategoriaGasto(form);
+});
+formularioEdicion.elements.tipo.addEventListener("change", () => mostrarCategoriaGasto(formularioEdicion));
+for (const formularioMovimiento of [form, formularioEdicion]) {
+	formularioMovimiento.addEventListener("change", (evento) => {
+		if (evento.target.matches("input[name='serviciosCheck'], input[name='editarServiciosCheck']")) {
+			actualizarCategoriaMovimiento(formularioMovimiento);
+		}
+	});
+}
 formularioEdicion.elements.metodo.addEventListener("change", () => {
 	actualizarCamposEdicion();
 	actualizarTasaEdicionDesdeFecha();
@@ -1393,7 +1454,8 @@ form.addEventListener("submit", async (evento) => {
 	}
 
 	const datos = new FormData(form);
-	const metodo = String(datos.get("metodo"));
+	const esFiado = marcarFiadoInput.checked || String(datos.get("metodo")) === METODO_FIADO;
+	const metodo = esFiado ? METODO_FIADO : String(datos.get("metodo"));
 	const fecha = String(datos.get("fecha"));
 	if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
 		const texto = "Selecciona una fecha válida en formato YYYY-MM-DD.";
@@ -1403,17 +1465,55 @@ form.addEventListener("submit", async (evento) => {
 	}
 	const tipoTasa = String(datos.get(esMetodoEnBolivares(metodo) ? "tipoTasa" : "tipoTasaDivisa"));
 	const tipo = String(datos.get("tipo"));
-	const clientaFiado = metodo === METODO_FIADO
-		? clientas.find((clienta) => clienta.docId === clientaFiadoSelect.value)
-		: null;
-	if (metodo === METODO_FIADO && tipo !== "ingreso") {
+	let clientaFiado = null;
+	let clientaFiadoNueva = false;
+	if (esFiado && tipo !== "ingreso") {
 		const texto = "El método Fiado / Cuenta por cobrar solo se puede registrar como ingreso.";
 		mostrarMensaje(texto, true);
 		window.alert(texto);
 		return;
 	}
-	if (metodo === METODO_FIADO && !clientaFiado) {
-		const texto = "Selecciona una clienta registrada para asociar el fiado.";
+	if (esFiado && clientaFiadoSelect.value === "__nueva__") {
+		const nombre = clientaFiadoNombreInput.value.trim();
+		const telefonoCrudo = clientaFiadoTelefonoInput.value.trim();
+		const telefono = normalizarTelefonoVE(telefonoCrudo);
+		if (!nombre || (telefonoCrudo && !telefono)) {
+			const texto = "Escribe el nombre de la nueva clienta y, si agregas un teléfono, verifica que sea válido.";
+			mostrarMensaje(texto, true);
+			window.alert(texto);
+			return;
+		}
+		const coincidencias = telefono
+			? clientas.filter((clienta) => normalizarTelefonoVE(clienta.telefonoNormalizado || clienta.telefono) === telefono)
+			: [];
+		if (coincidencias.length > 1) {
+			const texto = "Hay varias fichas con ese teléfono. Selecciona la ficha correcta en la lista.";
+			mostrarMensaje(texto, true);
+			window.alert(texto);
+			return;
+		}
+		if (coincidencias.length === 1) {
+			clientaFiado = coincidencias[0];
+		} else {
+			const pin = generarPin();
+			const docId = telefono ? `${telefono}_${pin}` : `no-tel-${Date.now()}-${crypto.randomUUID()}`;
+			clientaFiado = {
+				docId,
+				nombre,
+				telefono,
+				...(telefono ? { telefonoNormalizado: telefono } : {}),
+				pin,
+				saldoPendienteUsd: 0,
+				detalleDeuda: "",
+				fechaDeuda: ""
+			};
+			clientaFiadoNueva = true;
+		}
+	} else if (esFiado) {
+		clientaFiado = clientas.find((clienta) => clienta.docId === clientaFiadoSelect.value);
+	}
+	if (esFiado && !clientaFiado) {
+		const texto = "Selecciona una clienta registrada o registra una nueva para asociar el fiado.";
 		mostrarMensaje(texto, true);
 		window.alert(texto);
 		return;
@@ -1433,13 +1533,21 @@ form.addEventListener("submit", async (evento) => {
 		return;
 	}
 	const categoriasGastoSeleccionadas = tipo === "gasto" ? obtenerCategoriasGastoMarcadas(form) : [];
+	const serviciosSeleccionados = tipo === "ingreso" ? obtenerServiciosMovimiento(form) : [];
 	if (tipo === "gasto" && categoriasGastoSeleccionadas.length === 0) {
 		const texto = "Marca al menos una categoría de gasto con chulito.";
 		mostrarMensaje(texto, true);
 		window.alert(texto);
 		return;
 	}
+	if (tipo === "ingreso" && serviciosSeleccionados.length === 0) {
+		const texto = "Marca al menos un servicio realizado.";
+		mostrarMensaje(texto, true);
+		window.alert(texto);
+		return;
+	}
 	const categoriaGasto = categoriasGastoSeleccionadas.join(", ");
+	const categoria = tipo === "gasto" ? "Insumos/Gastos" : serviciosSeleccionados.join(", ");
 
 	const concepto = String(datos.get("concepto")).trim();
 	if (!concepto) {
@@ -1470,7 +1578,8 @@ form.addEventListener("submit", async (evento) => {
 		userId: usuarioActual.uid,
 		tipo,
 		concepto,
-		categoria: String(datos.get("categoria")),
+		categoria,
+		servicios: serviciosSeleccionados,
 		categoriaGasto,
 		categoriasGasto: categoriasGastoSeleccionadas,
 		metodo,
@@ -1479,7 +1588,7 @@ form.addEventListener("submit", async (evento) => {
 		equivalenteUsd: importes.montoUsd,
 		fecha,
 		createdAt: serverTimestamp(),
-		...(clientaFiado ? {
+		...(esFiado && clientaFiado ? {
 			esFiado: true,
 			clientaDocId: clientaFiado.docId
 		} : {})
@@ -1491,13 +1600,30 @@ form.addEventListener("submit", async (evento) => {
 			const batch = writeBatch(db);
 			const movimientoRef = doc(collection(db, "movimientos"));
 			batch.set(movimientoRef, movimiento);
-			batch.update(doc(db, "fidelidad", clientaFiado.docId), {
+			const datosDeuda = {
 				saldoPendienteUsd: increment(importes.montoUsd),
 				detalleDeuda: [clientaFiado.detalleDeuda, concepto].filter(Boolean).join("; ").slice(0, 500),
 				fechaDeuda: fecha,
 				actualizadoEn: serverTimestamp()
-			});
+			};
+			const fichaRef = doc(db, "fidelidad", clientaFiado.docId);
+			if (clientaFiadoNueva) {
+				batch.set(fichaRef, {
+					nombre: clientaFiado.nombre,
+					telefono: clientaFiado.telefono || "",
+					...(clientaFiado.telefono ? { telefonoNormalizado: clientaFiado.telefono } : { sinTelefono: true }),
+					pin: clientaFiado.pin,
+					categoriaClienta: "Clienta Nueva",
+					notaTarifa: "",
+					referidosCiclo: 0,
+					creadoEn: serverTimestamp(),
+					...datosDeuda
+				});
+			} else {
+				batch.update(fichaRef, datosDeuda);
+			}
 			await batch.commit();
+			if (clientaFiadoNueva) clientas.push(clientaFiado);
 			clientaFiado.saldoPendienteUsd = Math.round((saldoActual + importes.montoUsd + Number.EPSILON) * 100) / 100;
 			clientaFiado.detalleDeuda = [clientaFiado.detalleDeuda, concepto].filter(Boolean).join("; ").slice(0, 500);
 			clientaFiado.fechaDeuda = fecha;
@@ -1511,10 +1637,12 @@ form.addEventListener("submit", async (evento) => {
 		form.reset();
 		form.elements.fecha.value = fechaLocal();
 		form.elements.tipo.value = "ingreso";
-		clientaFiadoCampo.hidden = true;
-		clientaFiadoSelect.required = false;
+		marcarFiadoInput.checked = false;
 		clientaFiadoSelect.value = "";
-		mostrarCategoriaGasto(form, categoriaGastoCampo, []);
+		clientaFiadoNombreInput.value = "";
+		clientaFiadoTelefonoInput.value = "";
+		actualizarCamposFiado();
+		mostrarCategoriaGasto(form);
 		actualizarTasaSegunMetodo();
 		cargarTasasGuardadas(form.elements.fecha.value);
 		actualizarMontoConvertido();
@@ -1549,14 +1677,19 @@ formularioEdicion.addEventListener("submit", async (evento) => {
 	const tipo = String(formularioEdicion.elements.tipo.value || "").trim().toLowerCase();
 	const fecha = String(formularioEdicion.elements.fecha.value || "").trim();
 	const concepto = String(formularioEdicion.elements.concepto.value || "").trim();
-	const categoria = String(formularioEdicion.elements.categoria.value || "").trim();
+	const serviciosSeleccionados = tipo === "ingreso" ? obtenerServiciosMovimiento(formularioEdicion) : [];
+	const categoria = tipo === "ingreso"
+		? serviciosSeleccionados.join(", ")
+		: String(formularioEdicion.elements.categoria.value || "").trim();
 	const categoriasGastoSeleccionadas = tipo === "gasto" ? obtenerCategoriasGastoMarcadas(formularioEdicion) : [];
 	if (!["ingreso", "gasto"].includes(tipo) || !fecha || !concepto ||
-		!CATEGORIAS.includes(categoria) ||
-		(tipo === "gasto" && categoriasGastoSeleccionadas.length === 0)) {
+		(tipo === "ingreso" && (serviciosSeleccionados.length === 0 || serviciosSeleccionados.some((servicio) => !CATEGORIAS_SERVICIO.includes(servicio)))) ||
+		(tipo === "gasto" && (!CATEGORIAS.includes(categoria) || categoriasGastoSeleccionadas.length === 0))) {
 		const texto = tipo === "gasto" && categoriasGastoSeleccionadas.length === 0
 			? "Marca al menos una categoría de gasto con chulito."
-			: "Revisa el tipo, la fecha, el concepto y las categorías del movimiento.";
+			: tipo === "ingreso" && serviciosSeleccionados.length === 0
+				? "Marca al menos un servicio realizado."
+				: "Revisa el tipo, la fecha, el concepto y las categorías del movimiento.";
 		mostrarMensaje(texto, true);
 		window.alert(texto);
 		return;
@@ -1600,6 +1733,7 @@ formularioEdicion.addEventListener("submit", async (evento) => {
 			tipo,
 			concepto,
 			categoria,
+			servicios: serviciosSeleccionados,
 			categoriaGasto,
 			categoriasGasto: categoriasGastoSeleccionadas,
 			metodo,
@@ -1643,14 +1777,30 @@ filtroMesMovimiento.value = "";
 cargarTasasGuardadas(form.elements.fecha.value);
 actualizarTasaSegunMetodo();
 actualizarCamposMoneda();
-mostrarCategoriaGasto(form, categoriaGastoCampo, []);
+mostrarCategoriaGasto(form);
+mostrarCategoriaGasto(formularioEdicion);
 form.elements.metodo.addEventListener("change", () => {
+	if (form.elements.metodo.value === METODO_FIADO) {
+		form.elements.tipo.value = "ingreso";
+		mostrarCategoriaGasto(form);
+	}
 	actualizarTasaSegunMetodo();
 	actualizarCamposMoneda();
-	const esFiado = form.elements.metodo.value === METODO_FIADO;
-	clientaFiadoCampo.hidden = !esFiado;
-	clientaFiadoSelect.required = esFiado;
+	actualizarCamposFiado();
 });
+marcarFiadoInput.addEventListener("change", () => {
+	if (marcarFiadoInput.checked) {
+		form.elements.tipo.value = "ingreso";
+		form.elements.metodo.value = METODO_FIADO;
+		mostrarCategoriaGasto(form);
+	} else if (form.elements.metodo.value === METODO_FIADO) {
+		form.elements.metodo.value = "Efectivo";
+	}
+	actualizarTasaSegunMetodo();
+	actualizarCamposMoneda();
+	actualizarCamposFiado();
+});
+clientaFiadoSelect.addEventListener("change", actualizarCamposFiado);
 form.elements.montoUsd.addEventListener("input", () => {
 	ultimoCampoMontoEditado = "montoUsd";
 	actualizarMontoConvertido("montoUsd");
@@ -1783,6 +1933,15 @@ if (toggleCitasArchivadas) {
 }
 if (toggleEstadisticasAgenda) {
 	toggleEstadisticasAgenda.addEventListener("click", () => establecerEstadisticasAgendaAbierto(!estadisticasAgendaAbiertas));
+}
+if (irCuentasPorCobrar) {
+	irCuentasPorCobrar.addEventListener("click", () => {
+		seleccionarPestana("club");
+		filtroDeudaClientas.value = "deuda";
+		establecerClientasListadoAbierto(true);
+		renderizarClientasDeuda();
+		clientasDeudaLista.scrollIntoView({ behavior: "smooth", block: "start" });
+	});
 }
 document.getElementById("cancelar-edicion-movimiento").addEventListener("click", cancelarEdicion);
 filtroDeudaClientas.addEventListener("change", renderizarClientasDeuda);
@@ -2474,7 +2633,10 @@ function renderizarTarjetaClub(clienta) {
 
 function actualizarTotalCuentasPorCobrar() {
 	const total = clientas.reduce((suma, clienta) => suma + (clienta.saldoPendienteUsd || 0), 0);
-	document.getElementById("metric-cuentas-por-cobrar").textContent = formatoDinero.format(total);
+	const resumenPorCobrar = document.getElementById("metric-cuentas-por-cobrar");
+	if (resumenPorCobrar) resumenPorCobrar.textContent = formatoDinero.format(total);
+	const tarjetaPorCobrar = document.getElementById("total-por-cobrar");
+	if (tarjetaPorCobrar) tarjetaPorCobrar.textContent = formatoDinero.format(total);
 }
 
 function llenarSelectorClientasFiado() {
@@ -2483,7 +2645,24 @@ function llenarSelectorClientasFiado() {
 	for (const clienta of [...clientas].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"))) {
 		clientaFiadoSelect.add(new Option(`${clienta.nombre} · ${clienta.telefono || "Sin teléfono"} · Debe ${formatoDinero.format(clienta.saldoPendienteUsd)}`, clienta.docId));
 	}
+	clientaFiadoSelect.add(new Option("Registrar una nueva clienta…", "__nueva__"));
 	if (clientas.some((clienta) => clienta.docId === seleccionado)) clientaFiadoSelect.value = seleccionado;
+	else if (seleccionado === "__nueva__") clientaFiadoSelect.value = seleccionado;
+}
+
+function actualizarCamposFiado() {
+	const esFiado = marcarFiadoInput.checked || form.elements.metodo.value === METODO_FIADO;
+	marcarFiadoInput.checked = esFiado;
+	clientaFiadoCampo.hidden = !esFiado;
+	clientaFiadoSelect.required = esFiado;
+	const esNueva = esFiado && clientaFiadoSelect.value === "__nueva__";
+	clientaFiadoNuevaCampo.hidden = !esNueva;
+	clientaFiadoNombreInput.required = esNueva;
+	clientaFiadoTelefonoInput.required = false;
+	if (!esNueva) {
+		clientaFiadoNombreInput.value = "";
+		clientaFiadoTelefonoInput.value = "";
+	}
 }
 
 function crearControlAbono(clienta) {
@@ -2924,8 +3103,11 @@ function googleCalendarUrlCita(cita, titular) {
 		`Clienta: ${titular.nombre || "Clienta"}`,
 		`Teléfono: ${normalizarTelefonoVE(titular.telefonoNormalizado || titular.telefono)}`,
 		`Servicios: ${Array.isArray(cita.servicios) ? cita.servicios.join(", ") : ""}`,
-		`Duración: ${duracion} minutos`
-	].join("\n");
+		`Duración: ${duracion} minutos`,
+		`Modalidad: ${cita.modalidad === "domicilio" ? `Servicio a domicilio · ${cita.zonaDomicilio || cita.datos?.zonaDomicilio || ""}` : "En el estudio"}`,
+		cita.datos?.direccionDomicilio ? `Dirección: ${cita.datos.direccionDomicilio}` : "",
+		"Toda cancelación o reprogramación debe realizarse con al menos 24 horas de anticipación."
+	].filter(Boolean).join("\n");
 	const url = new URL("https://calendar.google.com/calendar/render");
 	url.search = new URLSearchParams({
 		action: "TEMPLATE",
@@ -2941,10 +3123,31 @@ function crearFilaCita(cita) {
 	const fila = document.createElement("tr");
 	const datos = cita.datos || {};
 	const titular = datos.titular || {};
+	const modalidad = cita.modalidad || datos.modalidad || "estudio";
+	const zonaDomicilio = cita.zonaDomicilio || datos.zonaDomicilio || "";
+	const zonas = {
+		cercana: "Zona Cercana",
+		intermedia: "Zona Intermedia / Centro",
+		lejana: "Zona Lejana / Este"
+	};
+	const modalidadCelda = document.createElement("td");
+	const modalidadBadge = document.createElement("span");
+	modalidadBadge.className = `agenda-modalidad-badge${modalidad === "domicilio" ? " agenda-modalidad-domicilio" : ""}`;
+	modalidadBadge.textContent = modalidad === "domicilio"
+		? `🏠 Domicilio · ${zonas[zonaDomicilio] || zonaDomicilio || "Zona no indicada"}`
+		: "En el estudio";
+	modalidadCelda.append(modalidadBadge);
+	if (modalidad === "domicilio" && datos.direccionDomicilio) {
+		const direccion = document.createElement("span");
+		direccion.className = "agenda-direccion-domicilio";
+		direccion.textContent = datos.direccionDomicilio;
+		modalidadCelda.append(direccion);
+	}
 	fila.append(
 		celdaTabla(`${fechaLegible(cita.fecha)} · ${cita.hora}`),
 		celdaTabla(titular.nombre || "Clienta"),
 		celdaTabla(Array.isArray(cita.servicios) ? [...new Set(cita.servicios)].join(", ") : "—"),
+		modalidadCelda,
 		celdaTabla(`${cita.duracionMin || 0} min${Number(cita.participantes) > 1 ? ` · ${cita.participantes} personas` : ""}`)
 	);
 	const estadoCelda = document.createElement("td");
@@ -2971,7 +3174,15 @@ function crearFilaCita(cita) {
 	}
 	const telefonoClienta = normalizarTelefonoVE(titular.telefonoNormalizado || titular.telefono);
 	if (telefonoClienta) {
-		const resumenWhatsApp = `Hola ${titular.nombre || ""}, te escribimos de MayNails Studio por tu cita del ${fechaLegible(cita.fecha)} a las ${cita.hora}. Servicios: ${Array.isArray(cita.servicios) ? cita.servicios.join(", ") : "por confirmar"}. Duración: ${cita.duracionMin || 0} minutos.`;
+		const resumenWhatsApp = [
+			cita.estado === "confirmada"
+				? `Hola ${titular.nombre || ""}, te confirmamos tu cita en MayNails Studio para el ${fechaLegible(cita.fecha)} a las ${cita.hora}.`
+				: `Hola ${titular.nombre || ""}, recibimos tu solicitud de cita en MayNails Studio para el ${fechaLegible(cita.fecha)} a las ${cita.hora}.`,
+			`Servicios: ${Array.isArray(cita.servicios) ? cita.servicios.join(", ") : "por confirmar"}.`,
+			`Modalidad: ${modalidad === "domicilio" ? `Servicio a domicilio · ${zonas[zonaDomicilio] || zonaDomicilio}` : "En el estudio"}.`,
+			modalidad === "domicilio" && datos.direccionDomicilio ? `Dirección: ${datos.direccionDomicilio}.` : "",
+			"Toda cancelación o reprogramación debe realizarse con al menos 24 horas de anticipación para poder liberar ese espacio para otra persona."
+		].filter(Boolean).join("\n");
 		const whatsapp = document.createElement("a");
 		whatsapp.className = "caja-exportar";
 		whatsapp.href = `https://wa.me/${telefonoClienta.replace(/\D/g, "")}?text=${encodeURIComponent(resumenWhatsApp)}`;
@@ -3017,6 +3228,31 @@ function crearFilaCita(cita) {
 			guardar.disabled = false;
 		}
 	});
+	if (cita.estado === "solicitada" || cita.estado === "confirmada") {
+		const atendida = document.createElement("button");
+		atendida.type = "button";
+		atendida.className = "caja-exportar agenda-atendida-rapida";
+		atendida.textContent = "✓ Atendida";
+		atendida.addEventListener("click", async () => {
+			atendida.disabled = true;
+			atendida.textContent = "Guardando…";
+			mensajeCitaPersistente = "";
+			citasAdminMensaje.textContent = "Marcando la cita como atendida y registrando la visita…";
+			citasAdminMensaje.classList.remove("es-error");
+			try {
+				await cambiarEstadoCita(cita, "atendida");
+				mensajeCitaPersistente = "✅ Cita marcada como atendida y visita registrada en fidelidad.";
+				citasAdminMensaje.textContent = mensajeCitaPersistente;
+			} catch (error) {
+				console.error("No se pudo marcar la cita como atendida.", error);
+				citasAdminMensaje.textContent = error.message || "No se pudo marcar la cita como atendida.";
+				citasAdminMensaje.classList.add("es-error");
+				atendida.disabled = false;
+				atendida.textContent = "✓ Atendida";
+			}
+		});
+		accionCelda.append(atendida);
+	}
 	const eliminar = document.createElement("button");
 	eliminar.type = "button";
 	eliminar.className = "caja-cita-eliminar";

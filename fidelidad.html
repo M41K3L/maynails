@@ -30,22 +30,14 @@
 			<section class="fidelidad-simulador" aria-labelledby="simulador-titulo">
 				<div class="fidelidad-simulador-copy">
 					<span class="tag">Un pequeño gusto para ti</span>
-					<h2 id="simulador-titulo">Calcula tu premio</h2>
-					<p>Explora el ahorro que puedes obtener en tu 5ta visita con el sistema de referidas.</p>
-					<label for="servicio-simulador">Elige un servicio de ejemplo
-						<select id="servicio-simulador">
-							<option value="13">Manicure · $13</option>
-							<option value="15">Nivelación · $15</option>
-							<option value="20">Sistema Softgel · $20</option>
-							<option value="20">Sistema Dual · $20</option>
-							<option value="23">Sistema Acrílico · $23</option>
-							<option value="15">Pedicure · $15</option>
-							<option value="20">Quiropedia · $20</option>
-							<option value="5">Láser · $5 la sesión</option>
-							<option value="5">Retiro de Sistema · $5</option>
-							<option value="3">Uña adicional · $3</option>
-						</select>
-					</label>
+					<h2 id="simulador-titulo">Calcula tus servicios combinados</h2>
+					<p>Selecciona los servicios que deseas combinar para consultar el total y el descuento aplicado.</p>
+					<fieldset id="servicios-simulador" class="fidelidad-servicios-simulador">
+						<legend>Servicios y precios base de ejemplo</legend>
+						<label><input type="checkbox" name="servicioSimulador" value="Manicure" data-precio="13"> Manicure · $13</label>
+						<label><input type="checkbox" name="servicioSimulador" value="Pedicure" data-precio="15"> Pedicure · $15</label>
+						<label><input type="checkbox" name="servicioSimulador" value="Retiro de Sistema" data-precio="5"> Retiro de Sistema · $5</label>
+					</fieldset>
 					<label for="porcentaje-simulador">Simula tu nivel de descuento
 						<select id="porcentaje-simulador">
 							<option value="15" selected>15% · Premio base</option>
@@ -56,16 +48,12 @@
 							<option value="5">5% · 2 referidas antes del premio base</option>
 						</select>
 					</label>
-					<label class="fidelidad-simulador-rango" for="monto-simulador">
-						O ajusta el monto: <output id="monto-simulador-valor" for="monto-simulador">$13</output>
-						<input id="monto-simulador" type="range" min="3" max="50" step="1" value="13">
-					</label>
-					<p>Los montos mostrados son referenciales.</p>
+					<p>Los precios son de ejemplo y puedes ajustarlos al catálogo del negocio.</p>
 				</div>
 				<div class="fidelidad-simulador-resultados" aria-live="polite">
-					<div><span>Precio normal</span><strong id="precio-normal">$13.00</strong></div>
+					<div><span>Precio normal combinado</span><strong id="precio-normal">$0.00</strong></div>
 					<div><span>Con <span id="porcentaje-premio">15%</span> de descuento</span><strong id="precio-premio">$11.05</strong></div>
-					<p>Tu ahorro <strong id="ahorro-premio">$1.95</strong></p>
+					<p>Tu ahorro <strong id="ahorro-premio">$0.00</strong></p>
 				</div>
 			</section>
 

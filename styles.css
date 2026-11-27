@@ -1,9 +1,9 @@
-:root{color-scheme:light;--rosa:#6e212a;--rosa-hover:#54171e;--texto:#22201e;--fondo:#f8f6f4;--suave:#f2e7e6;--borde:#e6d3d1;--texto-suave:#5c5350;--superficie:#f2e7e6;--pie-fondo:#f8f6f4;--pie-texto:#5c5350;--texto-boton:#fff;--hero-overlay:linear-gradient(90deg,#f8f6f4 8%,#f8f6f4dd 58%,#f8f6f433);--logo-filtro:contrast(1.12) saturate(.82);--logo-mezcla:multiply}
-:root[data-theme="oscuro"]{color-scheme:dark;--rosa:#d2929a;--rosa-hover:#e3a9af;--texto:#f4eeeb;--fondo:#211719;--suave:#382629;--borde:#55383d;--texto-suave:#c9babc;--superficie:#2f2224;--pie-fondo:#211719;--pie-texto:#c9babc;--texto-boton:#fff;--hero-overlay:linear-gradient(90deg,#211719f2 8%,#211719cc 58%,#21171944);--logo-filtro:contrast(1.08);--logo-mezcla:normal}
+:root{color-scheme:light;--rosa:#6E212A;--rosa-hover:#54171e;--texto:#2C2425;--fondo:#FAF5F5;--suave:#f2e7e6;--borde:#e6d3d1;--texto-suave:#514649;--superficie:#f2e7e6;--pie-fondo:#FAF5F5;--pie-texto:#514649;--texto-boton:#fff;--hero-overlay:linear-gradient(90deg,#FAF5F5 8%,#FAF5F5dd 58%,#FAF5F533);--logo-filtro:contrast(1.12) saturate(.82);--logo-mezcla:multiply}
+:root[data-theme="oscuro"]{color-scheme:dark;--rosa:#B76E79;--rosa-hover:#c9828d;--texto:#FAF5F5;--fondo:#2C2425;--suave:#403436;--borde:#665256;--texto-suave:#E0D3D5;--superficie:#382e30;--pie-fondo:#2C2425;--pie-texto:#E0D3D5;--texto-boton:#fff;--hero-overlay:linear-gradient(90deg,#2C2425f2 8%,#2C2425cc 58%,#2C242544);--logo-filtro:contrast(1.08);--logo-mezcla:normal}
 :root[data-theme="amoled"]{color-scheme:dark;--rosa:#d2929a;--rosa-hover:#e3a9af;--texto:#f5efed;--fondo:#090708;--suave:#211719;--borde:#483238;--texto-suave:#c9babc;--superficie:#120e0f;--pie-fondo:#090708;--pie-texto:#c9babc;--texto-boton:#fff;--hero-overlay:linear-gradient(90deg,#090708 8%,#090708cc 58%,#09070855);--logo-filtro:contrast(1.08);--logo-mezcla:normal}
 *{box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{margin:0;background:var(--fondo);color:var(--texto);font-family:Arial,sans-serif;line-height:1.7;transition:background-color .2s,color .2s}
+html{scroll-behavior:smooth;font-size:17px}
+body{margin:0;background:var(--fondo);color:var(--texto);font-family:Arial,sans-serif;font-size:1rem;line-height:1.7;transition:background-color .2s,color .2s}
 header{padding:22px 8%;display:flex;align-items:center;justify-content:space-between;gap:24px;background:var(--fondo)}
 .logo{color:var(--texto);font-size:1.25rem;font-weight:400;text-decoration:none;letter-spacing:2px}
 .header-controles{display:flex;align-items:center;justify-content:flex-end;gap:22px;flex-wrap:wrap}
@@ -587,3 +587,80 @@ footer{padding:34px 8%;background:var(--fondo);color:var(--texto-suave);font-siz
 	.caja-graficas-controles{width:100%;justify-content:space-between}
 	.admin-clientas-controles{width:100%;flex-direction:column;align-items:stretch}
 }
+
+/* Categorías de Gastos con Chulitos (Checkboxes) */
+.caja-categorias-gasto-contenedor{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;padding:14px;background:var(--suave);border:1px solid var(--borde);border-radius:4px}
+.caja-gasto-titulo{font-size:.84rem;font-weight:600;color:var(--rosa);letter-spacing:.02em}
+.caja-gastos-checkboxes{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px 14px}
+.caja-gasto-check{display:inline-flex;align-items:center;gap:8px;font-size:.85rem;color:var(--texto);cursor:pointer;user-select:none}
+.caja-gasto-check input[type="checkbox"]{accent-color:var(--rosa);width:16px;height:16px;cursor:pointer}
+
+/* Módulo de Inventario Odoo / Profit */
+.inventario-cabecera{align-items:center;gap:16px;flex-wrap:wrap}
+.inventario-subpestanas{display:inline-flex;gap:6px;padding:4px;background:var(--suave);border:1px solid var(--borde);border-radius:24px}
+.inventario-subpestana{padding:8px 16px;border:none;border-radius:20px;background:transparent;color:var(--texto-suave);font:inherit;font-size:.84rem;font-weight:500;cursor:pointer;transition:all .2s ease}
+.inventario-subpestana:hover{color:var(--rosa)}
+.inventario-subpestana.es-activa{background:var(--rosa);color:#fff;font-weight:600;box-shadow:0 2px 6px rgba(110,33,42,.2)}
+.inventario-subpanel{margin-top:14px}
+.inventario-panel-intro{margin-bottom:18px}
+.inventario-panel-intro h3{margin:4px 0 2px;font-size:1.15rem;font-weight:600;color:var(--texto)}
+.inventario-panel-intro p{margin:0;font-size:.84rem;color:var(--texto-suave)}
+.inventario-formulario{grid-template-columns:repeat(2,minmax(0,1fr))}
+.inventario-campo-autocomplete{position:relative;grid-column:1/-1}
+.inventario-sugerencias{top:100%;left:0;right:0;max-height:220px;overflow-y:auto;z-index:30}
+.inventario-codigo-wrap{display:flex;gap:8px;align-items:stretch}
+.inventario-codigo-wrap input{flex:1}
+.inventario-btn-auto{white-space:nowrap;padding:0 12px;font-size:.82rem}
+.inventario-acciones{grid-column:1/-1;display:flex;gap:12px;align-items:center}
+.inventario-filtros-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.inventario-busqueda{flex:1;min-width:240px}
+.inventario-busqueda input{width:100%;min-height:42px;padding:8px 14px;border:1px solid var(--borde);background:var(--superficie);color:var(--texto);font:inherit;font-size:.88rem}
+.inventario-select-filtros{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.inventario-select-filtros label{display:inline-flex;align-items:center;gap:6px;font-size:.82rem;color:var(--texto-suave)}
+.inventario-select-filtros select{min-height:40px;padding:6px 10px;border:1px solid var(--borde);background:var(--superficie);color:var(--texto);font:inherit;font-size:.84rem}
+.inventario-codigo-badge{display:inline-block;padding:3px 8px;border-radius:3px;background:var(--suave);border:1px solid var(--borde);color:var(--rosa);font-family:monospace;font-size:.86rem;font-weight:600}
+.inventario-tipo-tag{display:inline-block;padding:2px 8px;border-radius:12px;background:rgba(183,110,121,.15);color:var(--rosa);font-size:.78rem;font-weight:500}
+.inventario-stock-controles{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.inventario-btn-stock{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--borde);border-radius:4px;background:var(--superficie);color:var(--texto);font-weight:bold;cursor:pointer;transition:background-color .15s}
+.inventario-btn-stock:hover{background:var(--suave);color:var(--rosa);border-color:var(--rosa)}
+.inventario-stock-valor{min-width:28px;text-align:center;font-size:.95rem;font-weight:600}
+.inventario-stock-valor.es-bajo{color:#b3261e;font-weight:700}
+
+@media(max-width:700px){
+	.inventario-formulario{grid-template-columns:1fr}
+	.inventario-filtros-bar{flex-direction:column;align-items:stretch}
+	.inventario-select-filtros{flex-direction:column;align-items:stretch}
+	.inventario-subpestanas{width:100%;justify-content:stretch}
+	.inventario-subpestana{flex:1;text-align:center}
+}
+
+/* Ajustes de legibilidad y contraste */
+:root[data-theme="amoled"]{--rosa:#B76E79;--texto:#FAF5F5;--texto-suave:#E0D3D5;--fondo:#090708;--suave:#211719;--borde:#483238;--superficie:#120e0f;--pie-fondo:#090708;--pie-texto:#E0D3D5}
+.intro p,.descripcion,.servicio p,.pagina-titulo p,.nosotros p,.contacto p,.faq-item p{font-size:1.04rem;color:var(--texto-suave)}
+label,.caja-auth-status,.caja-card span,.caja-metodos-grid span,.caja-tasas-form label,.caja-conversion-campos label{font-size:.94rem}
+.boton,.caja-exportar,.caja-eliminar,.caja-editar,.caja-auth-boton{font-size:.95rem}
+.servicio-precio,.servicio-card-precio{font-size:1.02rem}
+.caja-tabla{font-size:.94rem}
+.precio-desde{font-weight:700;color:var(--rosa);letter-spacing:.01em}
+.aviso-domicilio,.agenda-aviso-domicilio,.agenda-aviso-cancelacion{max-width:850px;margin:18px auto;padding:15px 18px;border:1px solid var(--borde);border-left:4px solid var(--rosa);background:var(--superficie);color:var(--texto);font-size:1rem;text-align:left}
+.agenda-domicilio-campos{grid-column:1/-1}
+.agenda-aviso-domicilio{grid-column:1/-1;margin:0}
+.agenda-resumen-confirmacion{max-width:850px;margin:16px auto;padding:14px 18px;border:1px solid var(--borde);background:var(--superficie);color:var(--texto)}
+.agenda-whatsapp-confirmacion{margin:8px auto}
+.caja-card-fiados{display:grid;align-content:start;gap:8px}
+.caja-link-rapido{justify-self:start;padding:0;border:0;background:transparent;color:var(--rosa);font:inherit;text-decoration:underline;cursor:pointer}
+.agenda-modalidad-badge{display:inline-block;margin-bottom:6px;padding:3px 8px;border-radius:20px;background:var(--suave);color:var(--texto);font-size:.82rem;font-weight:700}
+.agenda-modalidad-domicilio{background:var(--rosa);color:#fff}
+.agenda-direccion-domicilio{display:block;color:var(--texto-suave);font-size:.88rem}
+.agenda-atendida-rapida{border-color:#386641;background:#386641;color:#fff}
+.agenda-atendida-rapida:hover{border-color:#294b30;background:#294b30}
+.caja-categorias-gasto-contenedor[hidden],#clienta-fiado-nueva-campo[hidden]{display:none}
+.caja-categorias-gasto-contenedor{grid-column:1/-1}
+.caja-gastos-checkboxes{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.admin-deuda-checkbox{display:flex;align-items:center;gap:10px}
+.admin-deuda-checkbox input{width:18px;height:18px}
+.fidelidad-servicios-simulador{display:grid;gap:10px;margin:14px 0;padding:14px;border:1px solid var(--borde);text-align:left}
+.fidelidad-servicios-simulador label{display:flex;align-items:center;gap:10px}
+.fidelidad-servicios-simulador input{width:18px;height:18px}
+@media(max-width:700px){html{font-size:16.5px}.aviso-domicilio,.agenda-aviso-domicilio,.agenda-aviso-cancelacion{padding:13px 14px}.agenda-domicilio-campos{grid-template-columns:1fr}}
+@media(max-width:420px){html{font-size:16px}.caja-gastos-checkboxes{grid-template-columns:1fr}}

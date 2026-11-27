@@ -21,10 +21,8 @@ const sellosGrid = document.getElementById("sellos-grid");
 const premioEstado = document.getElementById("premio-estado");
 const reclamarPremio = document.getElementById("reclamar-premio");
 const invitarAmiga = document.getElementById("invitar-amiga");
-const servicioSimulador = document.getElementById("servicio-simulador");
+const serviciosSimulador = [...document.querySelectorAll("[name='servicioSimulador']")];
 const porcentajeSimulador = document.getElementById("porcentaje-simulador");
-const montoSimulador = document.getElementById("monto-simulador");
-const montoSimuladorValor = document.getElementById("monto-simulador-valor");
 const precioNormal = document.getElementById("precio-normal");
 const precioPremio = document.getElementById("precio-premio");
 const ahorroPremio = document.getElementById("ahorro-premio");
@@ -214,7 +212,9 @@ function temaDeTarjeta(clienta) {
 }
 
 function actualizarSimulador() {
-	const monto = Number(montoSimulador.value);
+	const monto = serviciosSimulador
+		.filter((servicio) => servicio.checked)
+		.reduce((total, servicio) => total + Number(servicio.dataset.precio || 0), 0);
 	const porcentaje = Number(porcentajeSimulador.value);
 	const descuento = monto * porcentaje / 100;
 	const formatoUSD = new Intl.NumberFormat("en-US", {
@@ -223,8 +223,6 @@ function actualizarSimulador() {
 		minimumFractionDigits: 2
 	});
 
-	montoSimuladorValor.value = formatoUSD.format(monto);
-	montoSimuladorValor.textContent = formatoUSD.format(monto);
 	precioNormal.textContent = formatoUSD.format(monto);
 	precioPremio.textContent = formatoUSD.format(monto - descuento);
 	ahorroPremio.textContent = formatoUSD.format(descuento);
@@ -239,6 +237,8 @@ function renderizarTarjeta(clienta) {
 	const sellosCompletados = Math.min(clienta.sellos, TOTAL_SELLOS);
 	const referidosCiclo = Math.min(2, Math.max(0, Math.floor(clienta.referidosCiclo || 0)));
 	const porcentajeDescuento = obtenerDescuentoActual(referidosCiclo, premioDisponible ? TOTAL_SELLOS : sellosCompletados);
+	porcentajeSimulador.value = String(porcentajeDescuento);
+	actualizarSimulador();
 	visitasResumen.textContent = `${sellosCompletados} de ${TOTAL_SELLOS} visitas`;
 	visitasProgreso.style.width = `${sellosCompletados / TOTAL_SELLOS * 100}%`;
 	progresoPista.setAttribute("aria-valuenow", String(sellosCompletados));
@@ -413,19 +413,8 @@ telefonoConsulta.addEventListener("blur", () => {
 });
 pinConsulta.addEventListener("input", ocultarTarjeta);
 
-servicioSimulador.addEventListener("change", () => {
-	montoSimulador.value = servicioSimulador.value;
-	actualizarSimulador();
-});
+for (const servicio of serviciosSimulador) servicio.addEventListener("change", actualizarSimulador);
 porcentajeSimulador.addEventListener("change", actualizarSimulador);
-montoSimulador.addEventListener("input", () => {
-	const servicioActual = servicioSimulador.selectedOptions[0];
-	const servicioCoincidente = servicioActual?.value === montoSimulador.value
-		? servicioActual
-		: [...servicioSimulador.options].find((opcion) => opcion.value === montoSimulador.value);
-	servicioSimulador.value = servicioCoincidente ? servicioCoincidente.value : "";
-	actualizarSimulador();
-});
 actualizarSimulador();
 
 const parametrosIniciales = new URLSearchParams(window.location.search);

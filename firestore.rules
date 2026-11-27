@@ -57,7 +57,10 @@ service cloud.firestore {
           'servicios',
           'participantes',
           'ocupacionIds',
-          'creadaEn'
+          'creadaEn',
+          'modalidad',
+          'zonaDomicilio',
+          'minutosTraslado'
         ])
         && request.resource.data.keys().hasAll([
           'fecha',
@@ -68,7 +71,10 @@ service cloud.firestore {
           'servicios',
           'participantes',
           'ocupacionIds',
-          'creadaEn'
+          'creadaEn',
+          'modalidad',
+          'zonaDomicilio',
+          'minutosTraslado'
         ])
         && request.resource.data.fecha is string
         && request.resource.data.hora is string
@@ -88,7 +94,21 @@ service cloud.firestore {
         && request.resource.data.ocupacionIds is list
         && request.resource.data.ocupacionIds.size() > 0
         && request.resource.data.ocupacionIds.size() == request.resource.data.duracionMin / 30
-        && request.resource.data.creadaEn is timestamp;
+        && request.resource.data.creadaEn is timestamp
+        && request.resource.data.modalidad in ['estudio', 'domicilio']
+        && request.resource.data.zonaDomicilio is string
+        && request.resource.data.minutosTraslado is int
+        && (
+          (request.resource.data.modalidad == 'estudio'
+            && request.resource.data.zonaDomicilio == ''
+            && request.resource.data.minutosTraslado == 0)
+          || (request.resource.data.modalidad == 'domicilio'
+            && (
+              (request.resource.data.zonaDomicilio == 'cercana' && request.resource.data.minutosTraslado == 60)
+              || (request.resource.data.zonaDomicilio == 'intermedia' && request.resource.data.minutosTraslado == 90)
+              || (request.resource.data.zonaDomicilio == 'lejana' && request.resource.data.minutosTraslado == 120)
+            ))
+        );
     }
 
     function datosReservaPublicosValidos(citaId) {
@@ -97,14 +117,22 @@ service cloud.firestore {
           'clienteTelefono',
           'telefonoNormalizado',
           'titular',
-          'referidas'
+          'referidas',
+          'modalidad',
+          'zonaDomicilio',
+          'minutosTraslado',
+          'direccionDomicilio'
         ])
         && request.resource.data.keys().hasAll([
           'citaId',
           'clienteTelefono',
           'telefonoNormalizado',
           'titular',
-          'referidas'
+          'referidas',
+          'modalidad',
+          'zonaDomicilio',
+          'minutosTraslado',
+          'direccionDomicilio'
         ])
         && request.resource.data.citaId == citaId
         && telefonoVEValido(request.resource.data.clienteTelefono)
@@ -132,7 +160,28 @@ service cloud.firestore {
         )
         && request.resource.data.titular.servicios is list
         && request.resource.data.referidas is list
-        && getAfter(/databases/$(database)/documents/citas/$(citaId)).data.estado == 'solicitada';
+        && request.resource.data.modalidad in ['estudio', 'domicilio']
+        && request.resource.data.zonaDomicilio is string
+        && request.resource.data.minutosTraslado is int
+        && request.resource.data.direccionDomicilio is string
+        && request.resource.data.direccionDomicilio.size() <= 500
+        && (
+          (request.resource.data.modalidad == 'estudio'
+            && request.resource.data.zonaDomicilio == ''
+            && request.resource.data.minutosTraslado == 0
+            && request.resource.data.direccionDomicilio == '')
+          || (request.resource.data.modalidad == 'domicilio'
+            && (
+              (request.resource.data.zonaDomicilio == 'cercana' && request.resource.data.minutosTraslado == 60)
+              || (request.resource.data.zonaDomicilio == 'intermedia' && request.resource.data.minutosTraslado == 90)
+              || (request.resource.data.zonaDomicilio == 'lejana' && request.resource.data.minutosTraslado == 120)
+            )
+            && request.resource.data.direccionDomicilio.size() >= 5)
+        )
+        && getAfter(/databases/$(database)/documents/citas/$(citaId)).data.estado == 'solicitada'
+        && request.resource.data.modalidad == getAfter(/databases/$(database)/documents/citas/$(citaId)).data.modalidad
+        && request.resource.data.zonaDomicilio == getAfter(/databases/$(database)/documents/citas/$(citaId)).data.zonaDomicilio
+        && request.resource.data.minutosTraslado == getAfter(/databases/$(database)/documents/citas/$(citaId)).data.minutosTraslado;
     }
 
     function ocupacionPublicaValida(ocupacionId) {
@@ -162,6 +211,10 @@ service cloud.firestore {
     }
 
     match /movimientos/{movimientoId} {
+      allow read, write: if esAdmin();
+    }
+
+    match /inventario/{productoId} {
       allow read, write: if esAdmin();
     }
 
@@ -208,7 +261,10 @@ service cloud.firestore {
             'ocupacionIds',
             'creadaEn',
             'atendidaEn',
-            'actualizadaEn'
+            'actualizadaEn',
+            'modalidad',
+            'zonaDomicilio',
+            'minutosTraslado'
           ])
           && resource.data.fecha is string
         );
