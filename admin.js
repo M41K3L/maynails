@@ -2945,6 +2945,38 @@ function fechaLegible(fecha) {
 	return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : fecha;
 }
 
+function formatearHora12h(hora24) {
+	const formatearHora = (hora) => {
+		const coincidencia = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(hora.trim());
+		if (!coincidencia) return hora;
+		const horas = Number(coincidencia[1]);
+		const minutos = coincidencia[2];
+		const sufijo = horas < 12 ? "a. m." : "p. m.";
+		const horas12 = horas % 12 || 12;
+		return `${horas12}:${minutos} ${sufijo}`;
+	};
+	const partes = String(hora24).split(/\s*[-–—]\s*/);
+	if (partes.length === 2) {
+		return `${formatearHora(partes[0])} - ${formatearHora(partes[1])}`;
+	}
+	return formatearHora(String(hora24));
+}
+
+function horaFinCita(cita) {
+	if (typeof cita.horaFin === "string" && /^\d{2}:\d{2}$/.test(cita.horaFin)) {
+		return cita.horaFin;
+	}
+	if (typeof cita.hora !== "string" || !/^\d{2}:\d{2}$/.test(cita.hora)) {
+		return "";
+	}
+	const duracion = Number(cita.duracionMin);
+	if (!Number.isFinite(duracion) || duracion <= 0) return "";
+	const [horas, minutos] = cita.hora.split(":").map(Number);
+	const fin = horas * 60 + minutos + duracion;
+	if (fin >= 24 * 60) return "";
+	return `${String(Math.floor(fin / 60)).padStart(2, "0")}:${String(fin % 60).padStart(2, "0")}`;
+}
+
 async function cargarConfiguracionAgenda() {
 	try {
 		const horario = await getDoc(doc(db, "config_agenda", "horario"));
@@ -2959,7 +2991,7 @@ async function cargarConfiguracionAgenda() {
 			for (const dia of agendaConfigForm.querySelectorAll("[name='dias']")) {
 				dia.checked = Number(dia.value) >= 1 && Number(dia.value) <= 6;
 			}
-			establecerMensajeAgenda("Horario inicial sugerido: lunes a sábado, 09:00–18:00. Guarda para publicarlo en la agenda.");
+			establecerMensajeAgenda(`Horario inicial sugerido: lunes a sábado, ${formatearHora12h("09:00 - 18:00")}. Guarda para publicarlo en la agenda.`);
 		}
 	} catch (error) {
 		console.error("No se pudo cargar la disponibilidad de la agenda.", error);
@@ -2993,7 +3025,7 @@ function renderizarBloqueos(documentos) {
 		const datos = documento.data();
 		const item = document.createElement("li");
 		const detalle = document.createElement("span");
-		detalle.textContent = `${fechaLegible(datos.fecha)} · ${datos.diaCompleto ? "Día completo" : `${datos.horaInicio}–${datos.horaFin}`}`;
+		detalle.textContent = `${fechaLegible(datos.fecha)} · ${datos.diaCompleto ? "Día completo" : formatearHora12h(`${datos.horaInicio} - ${datos.horaFin}`)}`;
 		const eliminar = document.createElement("button");
 		eliminar.type = "button";
 		eliminar.className = "caja-eliminar";
@@ -3125,6 +3157,10 @@ function crearFilaCita(cita) {
 	const titular = datos.titular || {};
 	const modalidad = cita.modalidad || datos.modalidad || "estudio";
 	const zonaDomicilio = cita.zonaDomicilio || datos.zonaDomicilio || "";
+	const horaFin = horaFinCita(cita);
+	const horaRango = horaFin
+		? formatearHora12h(`${cita.hora} - ${horaFin}`)
+		: formatearHora12h(cita.hora);
 	const zonas = {
 		cercana: "Zona Cercana",
 		intermedia: "Zona Intermedia / Centro",
@@ -3144,7 +3180,7 @@ function crearFilaCita(cita) {
 		modalidadCelda.append(direccion);
 	}
 	fila.append(
-		celdaTabla(`${fechaLegible(cita.fecha)} · ${cita.hora}`),
+		celdaTabla(`${fechaLegible(cita.fecha)} · ${horaRango}`),
 		celdaTabla(titular.nombre || "Clienta"),
 		celdaTabla(Array.isArray(cita.servicios) ? [...new Set(cita.servicios)].join(", ") : "—"),
 		modalidadCelda,
@@ -3176,8 +3212,8 @@ function crearFilaCita(cita) {
 	if (telefonoClienta) {
 		const resumenWhatsApp = [
 			cita.estado === "confirmada"
-				? `Hola ${titular.nombre || ""}, te confirmamos tu cita en MayNails Studio para el ${fechaLegible(cita.fecha)} a las ${cita.hora}.`
-				: `Hola ${titular.nombre || ""}, recibimos tu solicitud de cita en MayNails Studio para el ${fechaLegible(cita.fecha)} a las ${cita.hora}.`,
+				? `Hola ${titular.nombre || ""}, te confirmamos tu cita en MayNails Studio para el ${fechaLegible(cita.fecha)}, de ${horaRango}.`
+				: `Hola ${titular.nombre || ""}, recibimos tu solicitud de cita en MayNails Studio para el ${fechaLegible(cita.fecha)}, de ${horaRango}.`,
 			`Servicios: ${Array.isArray(cita.servicios) ? cita.servicios.join(", ") : "por confirmar"}.`,
 			`Modalidad: ${modalidad === "domicilio" ? `Servicio a domicilio · ${zonas[zonaDomicilio] || zonaDomicilio}` : "En el estudio"}.`,
 			modalidad === "domicilio" && datos.direccionDomicilio ? `Dirección: ${datos.direccionDomicilio}.` : "",
@@ -3257,7 +3293,7 @@ function crearFilaCita(cita) {
 	eliminar.type = "button";
 	eliminar.className = "caja-cita-eliminar";
 	eliminar.textContent = "Eliminar";
-	eliminar.setAttribute("aria-label", `Eliminar cita de ${titular.nombre || "clienta"} del ${fechaLegible(cita.fecha)} a las ${cita.hora}`);
+	eliminar.setAttribute("aria-label", `Eliminar cita de ${titular.nombre || "clienta"} del ${fechaLegible(cita.fecha)} a las ${horaRango}`);
 	eliminar.addEventListener("click", async () => {
 		eliminar.disabled = true;
 		try {
@@ -3316,7 +3352,8 @@ async function eliminarCita(cita) {
 	if (!esAdministradora()) throw new Error("Inicia sesión con una cuenta autorizada antes de eliminar una cita.");
 	const titular = cita.datos?.titular || {};
 	const nombre = titular.nombre || "Clienta";
-	const fechaHora = `${fechaLegible(cita.fecha)} ${cita.hora}`;
+	const horaFin = horaFinCita(cita);
+	const fechaHora = `${fechaLegible(cita.fecha)} ${horaFin ? formatearHora12h(`${cita.hora} - ${horaFin}`) : formatearHora12h(cita.hora)}`;
 	if (!window.confirm(`¿Seguro que deseas eliminar definitivamente esta cita de ${nombre} (${fechaHora})?`)) {
 		return false;
 	}

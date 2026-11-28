@@ -35,6 +35,7 @@ const descargarIcsLink = document.getElementById("agenda-descargar-ics");
 const resumenConfirmacion = document.getElementById("agenda-resumen-confirmacion");
 const whatsappConfirmacion = document.getElementById("agenda-confirmar-whatsapp");
 const submitButton = document.getElementById("reservar-cita");
+const EMAILS_CITAS_ENVIADOS_KEY = "maynails-correos-citas-enviados";
 const SERVICIOS_MANOS = new Set(["Manicure", "Nivelación", "Softgel", "Jelly", "Dual", "Acrílico"]);
 const SERVICIOS_PIES = new Set(["Pedicure", "Quiropedia", "Láser"]);
 let duracionTotal = 0;
@@ -42,6 +43,33 @@ let duracionServiciosBase = 0;
 let minutosTraslado = 0;
 let cargaDisponibilidad = 0;
 let horaSeleccionada = "";
+let enviandoCita = false;
+const correosCitasEnviados = new Set();
+
+try {
+	const idsEnviados = JSON.parse(sessionStorage.getItem(EMAILS_CITAS_ENVIADOS_KEY) || "[]");
+	if (Array.isArray(idsEnviados)) {
+		for (const citaId of idsEnviados) {
+			if (typeof citaId === "string" && citaId) correosCitasEnviados.add(citaId);
+		}
+	}
+} catch (error) {
+	console.error("No se pudo recuperar el registro de correos de citas de esta sesión.", error);
+}
+
+function registrarCorreoCitaEnviado(citaId) {
+	correosCitasEnviados.add(citaId);
+	try {
+		sessionStorage.setItem(EMAILS_CITAS_ENVIADOS_KEY, JSON.stringify([...correosCitasEnviados]));
+	} catch (error) {
+		console.error("No se pudo persistir el registro del correo de la cita.", error);
+	}
+}
+
+function liberarBloqueoReserva() {
+	enviandoCita = false;
+	submitButton.disabled = false;
+}
 
 async function enviarCorreoDirecto(parametros, destinatario = "la administradora") {
 	const payload = {
@@ -144,6 +172,23 @@ function minutosDeHora(hora) {
 
 function horaTexto(minutos) {
 	return `${String(Math.floor(minutos / 60)).padStart(2, "0")}:${String(minutos % 60).padStart(2, "0")}`;
+}
+
+function formatearHora12h(hora24) {
+	const formatearHora = (hora) => {
+		const coincidencia = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(hora.trim());
+		if (!coincidencia) return hora;
+		const horas = Number(coincidencia[1]);
+		const minutos = coincidencia[2];
+		const sufijo = horas < 12 ? "a. m." : "p. m.";
+		const horas12 = horas % 12 || 12;
+		return `${horas12}:${minutos} ${sufijo}`;
+	};
+	const partes = String(hora24).split(/\s*[-–—]\s*/);
+	if (partes.length === 2) {
+		return `${formatearHora(partes[0])} - ${formatearHora(partes[1])}`;
+	}
+	return formatearHora(String(hora24));
 }
 
 function mostrarMensaje(elemento, texto, esError = false) {
@@ -395,7 +440,7 @@ async function actualizarDisponibilidad() {
 		horaInput.replaceChildren(new Option("Selecciona una hora", ""));
 		for (const inicio of opciones) {
 			const hora = horaTexto(inicio);
-			horaInput.add(new Option(hora, hora));
+			horaInput.add(new Option(formatearHora12h(hora), hora));
 		}
 		if (opciones.some((inicio) => horaTexto(inicio) === horaPrevia)) {
 			horaInput.value = horaPrevia;
@@ -429,10 +474,17 @@ fechaInput.addEventListener("change", actualizarDisponibilidad);
 
 formulario.addEventListener("submit", async (evento) => {
 	evento.preventDefault();
-	if (!formulario.reportValidity()) return;
+	if (enviandoCita) return;
+	enviandoCita = true;
+	submitButton.disabled = true;
+	if (!formulario.reportValidity()) {
+		liberarBloqueoReserva();
+		return;
+	}
 	const personas = personasDeReserva();
 	if (personas.some((persona) => !persona.nombre || !persona.servicios.length)) {
 		mostrarMensaje(agendaMensaje, "Completa el nombre y al menos un servicio para cada persona.", true);
+		liberarBloqueoReserva();
 		return;
 	}
 	if (!personas[0].telefono ||
@@ -443,6 +495,7 @@ formulario.addEventListener("submit", async (evento) => {
 			return telefonoCrudo.trim() && !persona.telefono;
 		})) {
 		mostrarMensaje(agendaMensaje, "Ingresa un teléfono venezolano válido: 10 dígitos, 0 + 10 dígitos o +58 + 10 dígitos.", true);
+		liberarBloqueoReserva();
 		return;
 	}
 	titularTelefonoInput.value = personas[0].telefono;
@@ -454,6 +507,7 @@ formulario.addEventListener("submit", async (evento) => {
 	if (telefonosAcompanantes.includes(personas[0].telefono) ||
 		new Set(telefonosAcompanantes).size !== telefonosAcompanantes.length) {
 		mostrarMensaje(agendaMensaje, "Cada persona debe registrar un teléfono distinto; no repitas el teléfono de la titular.", true);
+		liberarBloqueoReserva();
 		return;
 	}
 	const modalidad = modalidadInput.value;
@@ -461,18 +515,20 @@ formulario.addEventListener("submit", async (evento) => {
 	const direccionDomicilio = modalidad === "domicilio" ? direccionDomicilioInput.value.trim() : "";
 	if (modalidad === "domicilio" && (!zonaDomicilio || !minutosTraslado || direccionDomicilio.length < 5)) {
 		mostrarMensaje(agendaMensaje, "Selecciona la zona de traslado e ingresa la dirección exacta con una referencia.", true);
+		liberarBloqueoReserva();
 		return;
 	}
 	if (!fechaInput.value || !horaInput.value || !duracionTotal) {
 		mostrarMensaje(agendaMensaje, "Selecciona los servicios, una fecha y un horario disponible.", true);
+		liberarBloqueoReserva();
 		return;
 	}
 	if (fechaInput.value < fechaLocal()) {
 		mostrarMensaje(agendaMensaje, "La fecha de la cita no puede estar en el pasado.", true);
+		liberarBloqueoReserva();
 		return;
 	}
 
-	submitButton.disabled = true;
 	mostrarMensaje(agendaMensaje, "Confirmando disponibilidad y enviando tu solicitud…");
 	enlacesCalendario.hidden = true;
 	resumenConfirmacion.hidden = true;
@@ -495,7 +551,45 @@ formulario.addEventListener("submit", async (evento) => {
 		for (let minuto = inicioMinutos; minuto < finMinutos; minuto += 30) {
 			idsOcupacion.push(`${fecha}_${horaTexto(minuto).replace(":", "")}`);
 		}
+		let enlaces = { google_calendar_url: "", ics_data_url: "" };
+		try {
+			enlaces = crearEnlacesCalendario({
+				fecha,
+				hora,
+				duracion: duracionTotal,
+				nombre,
+				telefono,
+				servicios: resumenServicios,
+				acompanantes,
+				notas,
+				modalidad,
+				zonaDomicilio,
+				direccionDomicilio
+			});
+		} catch (error) {
+			console.error("No se pudieron generar los enlaces de calendario para la cita.", error);
+		}
 		const citaRef = doc(citasRef);
+		const parametrosCorreo = {
+			to_email: ADMIN_EMAIL,
+			cita_id: citaRef.id,
+			cliente_nombre: nombre,
+			name: nombre,
+			cliente_telefono: normalizarTelefonoVE(telefono) || telefono,
+			cliente_email: email || "No indicado",
+			fecha,
+			hora: formatearHora12h(`${hora} - ${horaTexto(finMinutos)}`),
+			servicios: resumenServicios,
+			duracion: formatoDuracion(duracionTotal),
+			acompanantes: acompanantes || "Ninguna",
+			modalidad: modalidad === "domicilio" ? `Servicio a domicilio · ${zonaDomicilio}` : "En el estudio (MayNails Studio)",
+			direccion_domicilio: direccionDomicilio || "No aplica",
+			minutos_traslado: minutosTraslado,
+			politica_cancelacion: "Toda cancelación o reprogramación debe realizarse con al menos 24 horas de anticipación para poder liberar ese espacio para otra persona.",
+			notas: notas || "Sin notas",
+			google_calendar_url: enlaces.google_calendar_url || "",
+			ics_data_url: enlaces.ics_data_url || ""
+		};
 		const datosRef = doc(db, "citas_datos", citaRef.id);
 		await runTransaction(db, async (transaccion) => {
 			const ocupaciones = await Promise.all(idsOcupacion.map((id) =>
@@ -543,46 +637,17 @@ formulario.addEventListener("submit", async (evento) => {
 				});
 			}
 		});
-		let enlaces = { google_calendar_url: "", ics_data_url: "" };
-		try {
-			enlaces = crearEnlacesCalendario({
-				fecha,
-				hora,
-				duracion: duracionTotal,
-				nombre,
-				telefono,
-				servicios: resumenServicios,
-				acompanantes,
-				notas,
-				modalidad,
-				zonaDomicilio,
-				direccionDomicilio
-			});
-			mostrarEnlacesCalendario(enlaces);
-		} catch (error) {
-			console.error("La cita se guardó, pero no se pudieron generar los enlaces de calendario.", error);
+		if (!correosCitasEnviados.has(citaRef.id)) {
+			registrarCorreoCitaEnviado(citaRef.id);
+			await enviarCorreoDirecto(parametrosCorreo, "la administradora (mayracmarin25@gmail.com)");
+		} else {
+			console.warn(`[EmailJS] Se omitió el correo duplicado de la cita ${citaRef.id}.`);
 		}
-		const parametrosCorreo = {
-			to_email: ADMIN_EMAIL,
-			cliente_nombre: nombre,
-			name: nombre,
-			cliente_telefono: normalizarTelefonoVE(telefono) || telefono,
-			cliente_email: email || "No indicado",
-			fecha,
-			hora,
-			servicios: resumenServicios,
-			duracion: formatoDuracion(duracionTotal),
-			acompanantes: acompanantes || "Ninguna",
-			modalidad: modalidad === "domicilio" ? `Servicio a domicilio · ${zonaDomicilio}` : "En el estudio (MayNails Studio)",
-			direccion_domicilio: direccionDomicilio || "No aplica",
-			minutos_traslado: minutosTraslado,
-			politica_cancelacion: "Toda cancelación o reprogramación debe realizarse con al menos 24 horas de anticipación para poder liberar ese espacio para otra persona.",
-			notas: notas || "Sin notas",
-			google_calendar_url: enlaces.google_calendar_url || "",
-			ics_data_url: enlaces.ics_data_url || ""
-		};
+		if (enlaces.google_calendar_url || enlaces.ics_data_url) {
+			mostrarEnlacesCalendario(enlaces);
+		}
 		const mensajeWhatsApp = [
-			`Hola, solicito confirmar mi cita en MayNails Studio para el ${fecha} a las ${hora}.`,
+			`Hola, solicito confirmar mi cita en MayNails Studio para el ${fecha}, de ${formatearHora12h(`${hora} - ${horaTexto(finMinutos)}`)}.`,
 			`Servicios: ${resumenServicios}.`,
 			`Modalidad: ${modalidad === "domicilio" ? `Servicio a domicilio · ${zonaDomicilio}` : "En el estudio (MayNails Studio)"}.`,
 			direccionDomicilio ? `Dirección: ${direccionDomicilio}.` : "",
@@ -590,17 +655,9 @@ formulario.addEventListener("submit", async (evento) => {
 		].filter(Boolean).join("\n");
 		whatsappConfirmacion.href = `https://wa.me/584242079359?text=${encodeURIComponent(mensajeWhatsApp)}`;
 		whatsappConfirmacion.hidden = false;
-		resumenConfirmacion.textContent = `Solicitud enviada para ${fecha} a las ${hora}. ${modalidad === "domicilio" ? `Servicio a domicilio en zona ${zonaDomicilio}, dirección: ${direccionDomicilio}. Se reservaron ${formatoDuracion(duracionTotal)}, incluidos ${formatoDuracion(minutosTraslado)} de traslado ida y vuelta.` : "Modalidad: en el estudio."} Recuerda que toda cancelación o reprogramación requiere al menos 24 horas de anticipación para liberar el espacio.`;
+		resumenConfirmacion.textContent = `Solicitud enviada para ${fecha}, de ${formatearHora12h(`${hora} - ${horaTexto(finMinutos)}`)}. ${modalidad === "domicilio" ? `Servicio a domicilio en zona ${zonaDomicilio}, dirección: ${direccionDomicilio}. Se reservaron ${formatoDuracion(duracionTotal)}, incluidos ${formatoDuracion(minutosTraslado)} de traslado ida y vuelta.` : "Modalidad: en el estudio."} Recuerda que toda cancelación o reprogramación requiere al menos 24 horas de anticipación para liberar el espacio.`;
 		resumenConfirmacion.hidden = false;
 
-		// Envío incondicional a la administradora sin bloquear la confirmación a la clienta
-		enviarCorreoDirecto(parametrosCorreo, "la administradora (mayracmarin25@gmail.com)");
-		if (email) {
-			enviarCorreoDirecto({
-				...parametrosCorreo,
-				to_email: email
-			}, `la clienta (${email})`);
-		}
 		formulario.reset();
 		referidasLista.replaceChildren();
 		actualizarModalidadDomicilio();
@@ -622,6 +679,6 @@ formulario.addEventListener("submit", async (evento) => {
 		);
 		await actualizarDisponibilidad();
 	} finally {
-		submitButton.disabled = false;
+		liberarBloqueoReserva();
 	}
 });
