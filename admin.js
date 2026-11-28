@@ -32,6 +32,7 @@ const CORREOS_ADMIN = new Set([
 	"riveromaikel65@gmail.com"
 ]);
 const METODO_FIADO = "Fiado / Cuenta por cobrar";
+const METODO_POR_PAGAR = "Por pagar";
 const METODOS = ["Binance Pay", "Pago Móvil", "Efectivo", "Efectivo Bs", "Efectivo Euro", "Efectivo USDT", METODO_FIADO];
 const TOTAL_SELLOS = 4;
 const WHATSAPP_NUMBER = "584242079359";
@@ -99,6 +100,14 @@ const montoBsPreview = document.getElementById("monto-bs-calculado");
 const montoUsdDivisaPreview = document.getElementById("monto-usd-divisa-calculado");
 const categoriaGastoCampo = document.getElementById("categoria-gasto-campo");
 const categoriaServicioCampo = document.getElementById("categoria-servicio-campo");
+const cuentaPorPagarCampos = document.getElementById("cuenta-por-pagar-campos");
+const acreedorCuentaPagarInput = document.getElementById("acreedor-cuenta-pagar");
+const detalleCuentaPagarInput = document.getElementById("detalle-cuenta-pagar");
+const marcarFiadoEtiqueta = document.getElementById("marcar-fiado-etiqueta");
+const cuentasPorPagarLista = document.getElementById("cuentas-por-pagar-lista");
+const cuentasPorPagarVacio = document.getElementById("cuentas-por-pagar-vacio");
+const cuentasPorPagarMensaje = document.getElementById("cuentas-por-pagar-mensaje");
+const totalCuentasPorPagar = document.getElementById("total-cuentas-por-pagar");
 const editarCategoriaServicioCampo = document.getElementById("editar-categoria-servicio-campo");
 const formularioEdicion = document.getElementById("editar-movimiento-form");
 const filtroTipoMovimiento = document.getElementById("filtro-tipo-movimiento");
@@ -650,7 +659,7 @@ function actualizarGraficas() {
 				if (mov.tipo === "ingreso" && !mov.esFiado && mov.metodo !== METODO_FIADO) {
 					item.ingresos += monto;
 					sumaIngresos += monto;
-				} else if (mov.tipo === "gasto") {
+				} else if (mov.tipo === "gasto" && !mov.esCuentaPorPagar) {
 					item.gastos += monto;
 					sumaGastos += monto;
 				}
@@ -678,7 +687,7 @@ function actualizarGraficas() {
 				if (mov.tipo === "ingreso" && !mov.esFiado && mov.metodo !== METODO_FIADO) {
 					item.ingresos += monto;
 					sumaIngresos += monto;
-				} else if (mov.tipo === "gasto") {
+				} else if (mov.tipo === "gasto" && !mov.esCuentaPorPagar) {
 					item.gastos += monto;
 					sumaGastos += monto;
 				}
@@ -953,13 +962,15 @@ function renderizarHistorial() {
 
 	for (const movimiento of ordenados) {
 		const fila = document.createElement("tr");
-		const tipoEtiqueta = movimiento.esFiado
-			? "Fiado pendiente"
-			: movimiento.tipo === "ingreso"
-				? "Ingreso"
-				: movimiento.tipo === "gasto"
-					? "Gasto"
-					: "Movimiento";
+		const tipoEtiqueta = movimiento.esCuentaPorPagar
+			? "Por pagar"
+			: movimiento.esFiado
+				? "Fiado pendiente"
+				: movimiento.tipo === "ingreso"
+					? "Ingreso"
+					: movimiento.tipo === "gasto"
+						? "Gasto"
+						: "Movimiento";
 		fila.append(
 			crearCelda(formatearFecha(normalizarFechaMovimiento(movimiento.fecha)) || "—"),
 			crearCelda(tipoEtiqueta, `caja-tipo${["ingreso", "gasto"].includes(movimiento.tipo) ? ` caja-tipo-${movimiento.tipo}` : ""}`),
@@ -979,17 +990,18 @@ function renderizarHistorial() {
 		botonEditar.className = "caja-editar";
 		botonEditar.textContent = "Editar";
 		botonEditar.setAttribute("aria-label", `Editar movimiento: ${movimiento.concepto}`);
-		botonEditar.disabled = Boolean(movimiento.esFiado);
-		botonEditar.title = movimiento.esFiado ? "Los fiados se editan desde el saldo de la ficha de la clienta." : "";
-		if (!movimiento.esFiado) botonEditar.addEventListener("click", () => editarMovimiento(movimiento.id));
+		const esDeudaVinculada = Boolean(movimiento.esFiado || movimiento.esCuentaPorPagar || movimiento.esAbonoCuentaPorPagar);
+		botonEditar.disabled = esDeudaVinculada;
+		botonEditar.title = esDeudaVinculada ? "Los movimientos vinculados a deudas no se editan desde el historial." : "";
+		if (!esDeudaVinculada) botonEditar.addEventListener("click", () => editarMovimiento(movimiento.id));
 		const botonEliminar = document.createElement("button");
 		botonEliminar.type = "button";
 		botonEliminar.className = "caja-eliminar";
 		botonEliminar.textContent = "Eliminar";
 		botonEliminar.setAttribute("aria-label", `Eliminar movimiento: ${movimiento.concepto}`);
-		botonEliminar.disabled = Boolean(movimiento.esFiado);
-		botonEliminar.title = movimiento.esFiado ? "No se puede eliminar un fiado desde el historial para evitar desajustar la deuda." : "";
-		if (!movimiento.esFiado) botonEliminar.addEventListener("click", () => eliminarMovimiento(movimiento.id));
+		botonEliminar.disabled = esDeudaVinculada;
+		botonEliminar.title = esDeudaVinculada ? "No se pueden eliminar movimientos vinculados a deudas desde el historial." : "";
+		if (!esDeudaVinculada) botonEliminar.addEventListener("click", () => eliminarMovimiento(movimiento.id));
 		accion.append(botonEditar, botonEliminar);
 		fila.append(accion);
 		tabla.append(fila);
@@ -1020,7 +1032,7 @@ function actualizarResumen() {
 	const ingresos = delDia.filter((movimiento) =>
 		movimiento.tipo === "ingreso" && !movimiento.esFiado && movimiento.metodo !== METODO_FIADO
 	);
-	const gastos = delDia.filter((movimiento) => movimiento.tipo === "gasto");
+	const gastos = delDia.filter((movimiento) => movimiento.tipo === "gasto" && !movimiento.esCuentaPorPagar);
 	const totalIngresos = ingresos.reduce((total, movimiento) =>
 		total + Number(movimiento.montoUsd || movimiento.equivalenteUsd || 0), 0);
 	const totalGastos = gastos.reduce((total, movimiento) =>
@@ -1080,8 +1092,186 @@ function sumarMetodo(lista, metodo) {
 function renderizar() {
 	actualizarResumen();
 	renderizarHistorial();
+	renderizarCuentasPorPagar();
 	actualizarGraficas();
 	actualizarContadoresRapidos();
+}
+
+function actualizarTotalCuentasPorPagar() {
+	const total = movimientos.reduce((suma, movimiento) => {
+		if (!movimiento.esCuentaPorPagar) return suma;
+		return suma + Math.max(0, Number(movimiento.saldoPendientePagarUsd) || 0);
+	}, 0);
+	totalCuentasPorPagar.textContent = formatoDinero.format(total);
+}
+
+function mostrarMensajeCuentasPorPagar(texto, esError = false) {
+	cuentasPorPagarMensaje.textContent = texto;
+	cuentasPorPagarMensaje.classList.toggle("es-error", esError);
+}
+
+function crearControlAbonoCuentaPorPagar(cuenta) {
+	const formularioAbono = document.createElement("form");
+	formularioAbono.className = "caja-pagar-abono";
+	const montoLabel = document.createElement("label");
+	montoLabel.textContent = "Abono en USD";
+	const montoInput = document.createElement("input");
+	montoInput.type = "text";
+	montoInput.inputMode = "decimal";
+	montoInput.placeholder = "0.00";
+	montoInput.value = Number(cuenta.saldoPendientePagarUsd).toFixed(2);
+	montoInput.required = true;
+	montoInput.setAttribute("aria-label", `Monto del abono para la deuda con ${cuenta.acreedor}`);
+	montoInput.addEventListener("input", limitarEntradaDecimal);
+	montoLabel.append(montoInput);
+
+	const metodoLabel = document.createElement("label");
+	metodoLabel.textContent = "Método de pago real";
+	const metodoSelect = document.createElement("select");
+	for (const metodo of METODOS.filter((item) => item !== METODO_FIADO)) {
+		metodoSelect.add(new Option(metodo === "Efectivo" ? "Efectivo (USD)" : metodo, metodo));
+	}
+	metodoLabel.append(metodoSelect);
+
+	const botonAbonar = document.createElement("button");
+	botonAbonar.type = "submit";
+	botonAbonar.className = "caja-exportar";
+	botonAbonar.textContent = "Registrar abono";
+	formularioAbono.append(montoLabel, metodoLabel, botonAbonar);
+	formularioAbono.addEventListener("submit", async (evento) => {
+		evento.preventDefault();
+		if (!usuarioActual || botonAbonar.disabled) return;
+		botonAbonar.disabled = true;
+		mostrarMensajeCuentasPorPagar("");
+		try {
+			await registrarAbonoCuentaPorPagar(cuenta, montoInput.value, metodoSelect.value);
+			mostrarMensajeCuentasPorPagar(`Abono registrado para ${cuenta.acreedor}. El gasto efectivo quedó incluido en Caja.`);
+		} catch (error) {
+			console.error("No se pudo registrar el abono de la cuenta por pagar.", error);
+			mostrarMensajeCuentasPorPagar(error.message || "No se pudo registrar el abono. Revisa las tasas, conexión y permisos.", true);
+			botonAbonar.disabled = false;
+		}
+	});
+	return formularioAbono;
+}
+
+function renderizarCuentasPorPagar() {
+	actualizarTotalCuentasPorPagar();
+	const pendientes = movimientos
+		.filter((movimiento) =>
+			movimiento.esCuentaPorPagar &&
+			Number(movimiento.saldoPendientePagarUsd) > 0
+		)
+		.sort((a, b) =>
+			normalizarFechaMovimiento(a.fecha).localeCompare(normalizarFechaMovimiento(b.fecha)) ||
+			timestampMs(a.createdAt) - timestampMs(b.createdAt)
+		);
+	cuentasPorPagarLista.replaceChildren();
+	cuentasPorPagarVacio.hidden = pendientes.length > 0;
+	for (const cuenta of pendientes) {
+		const tarjeta = document.createElement("article");
+		tarjeta.className = "caja-cuenta-pagar-item";
+		const cabecera = document.createElement("div");
+		cabecera.className = "caja-cuenta-pagar-cabecera";
+		const acreedor = document.createElement("h3");
+		acreedor.textContent = cuenta.acreedor || "Acreedor sin nombre";
+		const estado = document.createElement("span");
+		estado.className = "caja-cuenta-pagar-estado";
+		estado.textContent = cuenta.estadoDeuda || "pendiente";
+		cabecera.append(acreedor, estado);
+
+		const fecha = document.createElement("p");
+		fecha.className = "caja-cuenta-pagar-fecha";
+		fecha.textContent = `Fecha: ${formatearFecha(normalizarFechaMovimiento(cuenta.fecha)) || "—"}`;
+		const detalle = document.createElement("p");
+		detalle.className = "caja-cuenta-pagar-detalle";
+		detalle.textContent = cuenta.detalleCuentaPagar || cuenta.concepto || "Sin detalle";
+		const importes = document.createElement("p");
+		importes.className = "caja-cuenta-pagar-importes";
+		importes.textContent = `Monto original: ${formatoDinero.format(cuenta.montoUsd)} · Saldo pendiente: ${formatoDinero.format(cuenta.saldoPendientePagarUsd)}`;
+		tarjeta.append(cabecera, fecha, detalle, importes, crearControlAbonoCuentaPorPagar(cuenta));
+		cuentasPorPagarLista.append(tarjeta);
+	}
+}
+
+function importesAbonoCuentaPorPagar(montoEntrada, metodo, fecha) {
+	const tasas = tasasDeFecha(fecha);
+	if (!tasas) {
+		throw new Error(`Guarda las tasas BCV, Euro y USDT de ${formatearFecha(fecha)} antes de registrar el abono.`);
+	}
+	const montoUsd = normalizarDecimal(montoEntrada);
+	if (!Number.isFinite(montoUsd) || montoUsd <= 0 || montoUsd > 1000000) {
+		throw new Error("Ingresa un monto de abono válido en USD.");
+	}
+	const tipoTasa = metodo === "Efectivo Euro" ? "EURO" : metodo === "Efectivo USDT" ? "USDT" : "BCV";
+	const montoBs = Math.round((montoUsd * tasas.BCV + Number.EPSILON) * 100) / 100;
+	const montoDivisa = tipoTasa === "BCV"
+		? montoUsd
+		: Math.round((montoBs / tasas[tipoTasa] + Number.EPSILON) * 100) / 100;
+	return {
+		montoUsd: Math.round((montoUsd + Number.EPSILON) * 100) / 100,
+		montoBs,
+		montoDivisa,
+		divisa: DIVISAS_TASA[tipoTasa],
+		tasaUsada: tasas[tipoTasa],
+		tipoTasa,
+		tasaBcv: tasas.BCV,
+		tasaEuro: tasas.EURO,
+		tasaUsdt: tasas.USDT
+	};
+}
+
+async function registrarAbonoCuentaPorPagar(cuenta, montoEntrada, metodo) {
+	if (!esAdministradora()) throw new Error("Inicia sesión con una cuenta autorizada antes de registrar un abono.");
+	if (!METODOS.includes(metodo) || metodo === METODO_FIADO) {
+		throw new Error("Selecciona un método de pago real para el abono.");
+	}
+	const fecha = fechaLocal();
+	const importes = importesAbonoCuentaPorPagar(montoEntrada, metodo, fecha);
+	const saldoLocal = Math.round((Number(cuenta.saldoPendientePagarUsd) + Number.EPSILON) * 100) / 100;
+	if (importes.montoUsd > saldoLocal) {
+		throw new Error(`El abono supera el saldo pendiente de ${formatoDinero.format(saldoLocal)}.`);
+	}
+	const nuevoMovimientoRef = doc(collection(db, "movimientos"));
+	const cuentaRef = doc(db, "movimientos", cuenta.id);
+	const categoriasGasto = Array.isArray(cuenta.categoriasGasto)
+		? cuenta.categoriasGasto
+		: String(cuenta.categoriaGasto || "").split(",").map((categoria) => categoria.trim()).filter(Boolean);
+
+	await runTransaction(db, async (transaccion) => {
+		const cuentaSnapshot = await transaccion.get(cuentaRef);
+		if (!cuentaSnapshot.exists() || cuentaSnapshot.data().esCuentaPorPagar !== true) {
+			throw new Error("No se encontró la cuenta por pagar seleccionada.");
+		}
+		const saldoActual = Math.round((Number(cuentaSnapshot.data().saldoPendientePagarUsd) + Number.EPSILON) * 100) / 100;
+		if (!Number.isFinite(saldoActual) || saldoActual <= 0 || importes.montoUsd > saldoActual) {
+			throw new Error("El saldo cambió o el abono supera el saldo pendiente actual. Actualiza la lista e inténtalo de nuevo.");
+		}
+		const saldoNuevo = Math.round((saldoActual - importes.montoUsd + Number.EPSILON) * 100) / 100;
+		transaccion.update(cuentaRef, {
+			saldoPendientePagarUsd: saldoNuevo,
+			estadoDeuda: saldoNuevo === 0 ? "pagada" : "pendiente",
+			actualizadoEn: serverTimestamp()
+		});
+		transaccion.set(nuevoMovimientoRef, {
+			userId: usuarioActual.uid,
+			tipo: "gasto",
+			concepto: `Abono a cuenta por pagar: ${cuenta.acreedor || "Acreedor"}`,
+			categoria: "Insumos/Gastos",
+			categoriaGasto: categoriasGasto.join(", ") || "Otros",
+			categoriasGasto: categoriasGasto.length ? categoriasGasto : ["Otros"],
+			metodo,
+			...importes,
+			equivalenteUsd: importes.montoUsd,
+			fecha,
+			createdAt: serverTimestamp(),
+			esAbonoCuentaPorPagar: true,
+			cuentaPorPagarId: cuenta.id,
+			acreedor: cuenta.acreedor || "",
+			detalleCuentaPagar: cuenta.detalleCuentaPagar || cuenta.concepto || "",
+			estadoDeuda: saldoNuevo === 0 ? "pagada" : "abono parcial"
+		});
+	});
 }
 
 function exportarXlsx() {
@@ -1096,7 +1286,7 @@ function exportarXlsx() {
 	);
 	const fecha = fechaResumen.value;
 	const delDia = movimientos.filter((movimiento) => normalizarFechaMovimiento(movimiento.fecha) === fecha);
-	const gastosDelDia = delDia.filter((movimiento) => movimiento.tipo === "gasto");
+	const gastosDelDia = delDia.filter((movimiento) => movimiento.tipo === "gasto" && !movimiento.esCuentaPorPagar);
 	const totalesGastos = Object.fromEntries(CATEGORIAS_GASTO.map((categoria) => [categoria, 0]));
 	for (const gasto of gastosDelDia) {
 		const monto = Number(gasto.montoUsd || gasto.equivalenteUsd || 0);
@@ -1125,27 +1315,37 @@ function exportarXlsx() {
 		["Total ingresos", ingresosDelDia.reduce((total, item) => total + item.montoUsd, 0)],
 		["Total gastos", gastosDelDia.reduce((total, item) => total + item.montoUsd, 0)],
 		["Balance neto", ingresosDelDia.reduce((total, item) => total + item.montoUsd, 0) - gastosDelDia.reduce((total, item) => total + item.montoUsd, 0)],
+		["Cuentas por pagar pendientes", movimientos
+			.filter((item) => item.esCuentaPorPagar)
+			.reduce((total, item) => total + Math.max(0, Number(item.saldoPendientePagarUsd) || 0), 0)],
 		[],
 		["Gastos por categoría", "Monto USD"],
 		...CATEGORIAS_GASTO.map((categoria) => [categoria, totalesGastos[categoria]])
 	]);
 	hojaResumen["!cols"] = [{ wch: 34 }, { wch: 20 }];
 	hojaResumen["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 1 } }];
-	for (const address of ["B5", "B6", "B7", "B10", "B11", "B12", "B13", "B14", "B15", "B16"]) {
-		if (hojaResumen[address]) hojaResumen[address].z = '"$"#,##0.00';
+	for (let fila = 1; fila <= hojaResumen["!ref"].split(":")[1].match(/\d+$/)[0]; fila += 1) {
+		const address = `B${fila}`;
+		if (hojaResumen[address] && typeof hojaResumen[address].v === "number") {
+			hojaResumen[address].z = '"$"#,##0.00';
+		}
 	}
 
 	const filasMovimientos = [
-		["Fecha", "Tipo", "Concepto / Clienta", "Categoría / Servicio", "Servicios", "Categoría de gasto", "Método de pago", "Monto USD equivalente", "Monto en divisa", "Divisa", "Monto Bs", "Tasa aplicada", "Tipo de tasa"],
+		["Fecha", "Tipo", "Concepto / Clienta", "Acreedor", "Estado de deuda", "Detalle de cuenta por pagar", "Categoría / Servicio", "Servicios", "Categoría de gasto", "Método de pago", "Monto USD equivalente", "Saldo pendiente USD", "Monto en divisa", "Divisa", "Monto Bs", "Tasa aplicada", "Tipo de tasa"],
 		...movimientosOrdenados.map((item) => [
 			item.fecha,
-			item.esFiado ? "Fiado pendiente" : item.tipo === "ingreso" ? "Ingreso" : "Egreso / Gasto",
+			item.esCuentaPorPagar ? "Por pagar" : item.esFiado ? "Fiado pendiente" : item.tipo === "ingreso" ? "Ingreso" : "Egreso / Gasto",
 			item.concepto,
+			item.acreedor || "",
+			item.estadoDeuda || "",
+			item.detalleCuentaPagar || "",
 			item.categoria,
 			Array.isArray(item.servicios) ? item.servicios.join(", ") : item.categoria,
 			item.categoriaGasto || (Array.isArray(item.categoriasGasto) ? item.categoriasGasto.join(", ") : ""),
 			item.metodo,
 			item.montoUsd,
+			item.esCuentaPorPagar ? Number(item.saldoPendientePagarUsd || 0) : "",
 			Number.isFinite(item.montoDivisa) ? item.montoDivisa : item.montoUsd,
 			item.divisa || "USD",
 			Number.isFinite(item.montoBs) ? item.montoBs : "",
@@ -1155,12 +1355,13 @@ function exportarXlsx() {
 	];
 	const hojaMovimientos = XLSX.utils.aoa_to_sheet(filasMovimientos);
 	hojaMovimientos["!cols"] = [
-		{ wch: 13 }, { wch: 16 }, { wch: 30 }, { wch: 24 }, { wch: 30 }, { wch: 30 },
-		{ wch: 20 }, { wch: 20 }, { wch: 18 }, { wch: 12 }, { wch: 18 }, { wch: 18 }, { wch: 14 }
+		{ wch: 13 }, { wch: 16 }, { wch: 30 }, { wch: 24 }, { wch: 18 }, { wch: 40 },
+		{ wch: 24 }, { wch: 30 }, { wch: 30 }, { wch: 20 }, { wch: 20 }, { wch: 20 },
+		{ wch: 18 }, { wch: 12 }, { wch: 18 }, { wch: 18 }, { wch: 14 }
 	];
-	hojaMovimientos["!autofilter"] = { ref: `A1:M${filasMovimientos.length}` };
+	hojaMovimientos["!autofilter"] = { ref: `A1:Q${filasMovimientos.length}` };
 	for (let fila = 2; fila <= filasMovimientos.length; fila += 1) {
-		for (const columna of ["H", "I", "K", "L"]) {
+		for (const columna of ["K", "L", "M", "O", "P"]) {
 			const celda = hojaMovimientos[`${columna}${fila}`];
 			if (celda && typeof celda.v === "number") celda.z = "#,##0.00";
 		}
@@ -1209,7 +1410,15 @@ function escucharMovimientos(usuario) {
 					categoriaGasto: categoriasGastoArr.join(", "),
 					tasaUsada: Number.isFinite(datos.tasaUsada) ? datos.tasaUsada : null,
 					tipoTasa: typeof datos.tipoTasa === "string" ? datos.tipoTasa : null,
-					esFiado: datos.esFiado === true
+					esFiado: datos.esFiado === true,
+					esCuentaPorPagar: datos.esCuentaPorPagar === true,
+					esAbonoCuentaPorPagar: datos.esAbonoCuentaPorPagar === true,
+					saldoPendientePagarUsd: Number.isFinite(Number(datos.saldoPendientePagarUsd))
+						? Math.max(0, Math.round((Number(datos.saldoPendientePagarUsd) + Number.EPSILON) * 100) / 100)
+						: 0,
+					acreedor: typeof datos.acreedor === "string" ? datos.acreedor : "",
+					detalleCuentaPagar: typeof datos.detalleCuentaPagar === "string" ? datos.detalleCuentaPagar : "",
+					estadoDeuda: typeof datos.estadoDeuda === "string" ? datos.estadoDeuda : ""
 				};
 			})
 			.sort((a, b) =>
@@ -1219,6 +1428,7 @@ function escucharMovimientos(usuario) {
 			);
 		actualizarResumen();
 		renderizarHistorial();
+		renderizarCuentasPorPagar();
 		actualizarGraficas();
 		actualizarContadoresRapidos();
 		mostrarMensaje("", false);
@@ -1412,12 +1622,12 @@ function cancelarEdicion() {
 }
 
 form.elements.tipo.addEventListener("change", () => {
-	if (form.elements.tipo.value === "gasto" && form.elements.metodo.value === METODO_FIADO) {
+	marcarFiadoInput.checked = false;
+	if (form.elements.metodo.value === METODO_FIADO) {
 		form.elements.metodo.value = "Pago Móvil";
-		marcarFiadoInput.checked = false;
-		actualizarCamposFiado();
 	}
 	mostrarCategoriaGasto(form);
+	actualizarCamposFiado();
 });
 formularioEdicion.elements.tipo.addEventListener("change", () => mostrarCategoriaGasto(formularioEdicion));
 for (const formularioMovimiento of [form, formularioEdicion]) {
@@ -1454,8 +1664,16 @@ form.addEventListener("submit", async (evento) => {
 	}
 
 	const datos = new FormData(form);
-	const esFiado = marcarFiadoInput.checked || String(datos.get("metodo")) === METODO_FIADO;
-	const metodo = esFiado ? METODO_FIADO : String(datos.get("metodo"));
+	const tipo = String(datos.get("tipo"));
+	const metodoSeleccionado = String(datos.get("metodo"));
+	const esCuentaPorPagar = tipo === "gasto" && marcarFiadoInput.checked;
+	const esFiado = tipo === "ingreso" && (marcarFiadoInput.checked || metodoSeleccionado === METODO_FIADO);
+	const metodoParaCalculo = tipo === "gasto" && esCuentaPorPagar
+		? metodoSeleccionado
+		: esFiado
+			? METODO_FIADO
+			: metodoSeleccionado;
+	const metodo = esCuentaPorPagar ? METODO_POR_PAGAR : esFiado ? METODO_FIADO : metodoSeleccionado;
 	const fecha = String(datos.get("fecha"));
 	if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
 		const texto = "Selecciona una fecha válida en formato YYYY-MM-DD.";
@@ -1463,8 +1681,16 @@ form.addEventListener("submit", async (evento) => {
 		window.alert(texto);
 		return;
 	}
-	const tipoTasa = String(datos.get(esMetodoEnBolivares(metodo) ? "tipoTasa" : "tipoTasaDivisa"));
-	const tipo = String(datos.get("tipo"));
+	const tipoTasa = String(datos.get(esMetodoEnBolivares(metodoParaCalculo) ? "tipoTasa" : "tipoTasaDivisa"));
+	const acreedor = esCuentaPorPagar ? acreedorCuentaPagarInput.value.trim() : "";
+	const detalleCuentaPagar = esCuentaPorPagar ? detalleCuentaPagarInput.value.trim() : "";
+	if (esCuentaPorPagar && !acreedor) {
+		const texto = "Escribe el nombre del proveedor o prestamista para registrar la cuenta por pagar.";
+		mostrarMensaje(texto, true);
+		window.alert(texto);
+		acreedorCuentaPagarInput.focus();
+		return;
+	}
 	let clientaFiado = null;
 	let clientaFiadoNueva = false;
 	if (esFiado && tipo !== "ingreso") {
@@ -1521,7 +1747,7 @@ form.addEventListener("submit", async (evento) => {
 	let importes;
 	try {
 		importes = calcularImportes({
-			metodo,
+			metodo: metodoParaCalculo,
 			fecha,
 			tipoTasa,
 			montoEntrada: normalizarDecimal(datos.get("montoUsd")),
@@ -1591,6 +1817,13 @@ form.addEventListener("submit", async (evento) => {
 		...(esFiado && clientaFiado ? {
 			esFiado: true,
 			clientaDocId: clientaFiado.docId
+		} : {}),
+		...(esCuentaPorPagar ? {
+			esCuentaPorPagar: true,
+			acreedor,
+			detalleCuentaPagar,
+			saldoPendientePagarUsd: importes.montoUsd,
+			estadoDeuda: "pendiente"
 		} : {})
 	};
 
@@ -1630,6 +1863,9 @@ form.addEventListener("submit", async (evento) => {
 			renderizarClientasDeuda();
 			actualizarTotalCuentasPorCobrar();
 			mostrarMensaje("✅ Fiado registrado y agregado a la cuenta por cobrar; no se sumó a caja.", false);
+		} else if (esCuentaPorPagar) {
+			await addDoc(collection(db, "movimientos"), movimiento);
+			mostrarMensaje("✅ Cuenta por pagar registrada. El saldo no se descontó de caja; registra un abono cuando realices el pago.", false);
 		} else {
 			await addDoc(collection(db, "movimientos"), movimiento);
 			mostrarMensaje("✅ Movimiento registrado correctamente", false);
@@ -1641,6 +1877,8 @@ form.addEventListener("submit", async (evento) => {
 		clientaFiadoSelect.value = "";
 		clientaFiadoNombreInput.value = "";
 		clientaFiadoTelefonoInput.value = "";
+		acreedorCuentaPagarInput.value = "";
+		detalleCuentaPagarInput.value = "";
 		actualizarCamposFiado();
 		mostrarCategoriaGasto(form);
 		actualizarTasaSegunMetodo();
@@ -1778,22 +2016,26 @@ cargarTasasGuardadas(form.elements.fecha.value);
 actualizarTasaSegunMetodo();
 actualizarCamposMoneda();
 mostrarCategoriaGasto(form);
+actualizarCamposFiado();
 mostrarCategoriaGasto(formularioEdicion);
 form.elements.metodo.addEventListener("change", () => {
 	if (form.elements.metodo.value === METODO_FIADO) {
 		form.elements.tipo.value = "ingreso";
+		marcarFiadoInput.checked = true;
 		mostrarCategoriaGasto(form);
+	} else if (form.elements.tipo.value === "ingreso") {
+		marcarFiadoInput.checked = false;
 	}
 	actualizarTasaSegunMetodo();
 	actualizarCamposMoneda();
 	actualizarCamposFiado();
 });
 marcarFiadoInput.addEventListener("change", () => {
-	if (marcarFiadoInput.checked) {
-		form.elements.tipo.value = "ingreso";
+	if (marcarFiadoInput.checked && form.elements.tipo.value === "ingreso") {
 		form.elements.metodo.value = METODO_FIADO;
-		mostrarCategoriaGasto(form);
-	} else if (form.elements.metodo.value === METODO_FIADO) {
+	} else if (!marcarFiadoInput.checked &&
+		form.elements.tipo.value === "ingreso" &&
+		form.elements.metodo.value === METODO_FIADO) {
 		form.elements.metodo.value = "Efectivo";
 	}
 	actualizarTasaSegunMetodo();
@@ -2651,11 +2893,19 @@ function llenarSelectorClientasFiado() {
 }
 
 function actualizarCamposFiado() {
-	const esFiado = marcarFiadoInput.checked || form.elements.metodo.value === METODO_FIADO;
-	marcarFiadoInput.checked = esFiado;
-	clientaFiadoCampo.hidden = !esFiado;
-	clientaFiadoSelect.required = esFiado;
-	const esNueva = esFiado && clientaFiadoSelect.value === "__nueva__";
+	const esGasto = form.elements.tipo.value === "gasto";
+	const esFiado = !esGasto && (marcarFiadoInput.checked || form.elements.metodo.value === METODO_FIADO);
+	marcarFiadoEtiqueta.textContent = esGasto
+		? "Marcar como Compra fiada / Préstamo (Cuenta por pagar)"
+		: "Marcar como Fiado / Pago pendiente (Cuenta por cobrar)";
+	cuentaPorPagarCampos.hidden = !esGasto || !marcarFiadoInput.checked;
+	acreedorCuentaPagarInput.required = esGasto && marcarFiadoInput.checked;
+	marcarFiadoInput.checked = esGasto
+		? marcarFiadoInput.checked
+		: esFiado;
+	clientaFiadoCampo.hidden = esGasto || !esFiado;
+	clientaFiadoSelect.required = !esGasto && esFiado;
+	const esNueva = !esGasto && esFiado && clientaFiadoSelect.value === "__nueva__";
 	clientaFiadoNuevaCampo.hidden = !esNueva;
 	clientaFiadoNombreInput.required = esNueva;
 	clientaFiadoTelefonoInput.required = false;

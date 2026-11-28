@@ -664,4 +664,20 @@ label,.caja-auth-status,.caja-card span,.caja-metodos-grid span,.caja-tasas-form
 .fidelidad-servicios-simulador label{display:flex;align-items:center;gap:10px}
 .fidelidad-servicios-simulador input{width:18px;height:18px}
 @media(max-width:700px){html{font-size:16.5px}.aviso-domicilio,.agenda-aviso-domicilio,.agenda-aviso-cancelacion{padding:13px 14px}.agenda-domicilio-campos{grid-template-columns:1fr}}
+.caja-cuenta-por-pagar-campos{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px;background:var(--suave);border:1px solid var(--borde)}
+.caja-cuenta-por-pagar-campos[hidden]{display:none}
+.caja-cuenta-por-pagar-ayuda{grid-column:1/-1;margin:0;color:var(--texto-suave);font-size:.88rem}
+.caja-card-cuentas-pagar{border-color:var(--rosa)}
+.caja-cuentas-pagar-lista{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:14px}
+.caja-cuenta-pagar-item{display:grid;align-content:start;gap:8px;padding:16px;background:var(--superficie);border:1px solid var(--borde);border-left:4px solid var(--rosa)}
+.caja-cuenta-pagar-cabecera{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.caja-cuenta-pagar-cabecera h3{margin:0;color:var(--texto);font-size:1.05rem}
+.caja-cuenta-pagar-estado{padding:3px 8px;border-radius:20px;background:var(--suave);color:var(--rosa);font-size:.78rem;font-weight:700;text-transform:capitalize}
+.caja-cuenta-pagar-fecha,.caja-cuenta-pagar-detalle,.caja-cuenta-pagar-importes{margin:0;color:var(--texto-suave);font-size:.9rem}
+.caja-cuenta-pagar-importes{color:var(--texto);font-weight:600}
+.caja-pagar-abono{display:grid;grid-template-columns:minmax(100px,.8fr) minmax(150px,1fr) auto;align-items:end;gap:10px;margin-top:8px}
+.caja-pagar-abono label{display:grid;gap:6px;color:var(--texto-suave);font-size:.84rem}
+.caja-pagar-abono input,.caja-pagar-abono select{width:100%;min-height:42px;padding:8px 10px;border:1px solid var(--borde);background:var(--fondo);color:var(--texto);font:inherit}
+.caja-cuentas-pagar .caja-vacio[hidden]{display:none}
+@media(max-width:700px){.caja-cuenta-por-pagar-campos{grid-template-columns:1fr}.caja-pagar-abono{grid-template-columns:1fr}.caja-pagar-abono button{justify-self:start}}
 @media(max-width:420px){html{font-size:16px}.caja-gastos-checkboxes{grid-template-columns:1fr}}

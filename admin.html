@@ -93,6 +93,10 @@
 						<strong id="total-por-cobrar">$0.00</strong>
 						<button id="ir-cuentas-por-cobrar" class="caja-link-rapido" type="button">Ver cuentas por cobrar</button>
 					</article>
+					<article class="caja-card caja-card-cuentas-pagar">
+						<span>Por pagar (Fiados / Préstamos)</span>
+						<strong id="total-cuentas-por-pagar">$0.00</strong>
+					</article>
 				</div>
 				<div class="caja-metodos" aria-label="Ingresos por método de pago">
 					<h3>Ingresos por método de pago</h3>
@@ -116,6 +120,15 @@
 						<div><span>Otros</span><strong id="gasto-otros">$0.00</strong></div>
 					</div>
 				</div>
+			</section>
+
+			<section class="caja-panel caja-cuentas-pagar" aria-labelledby="cuentas-por-pagar-titulo">
+				<div class="caja-panel-cabecera">
+					<div><span class="tag">Obligaciones pendientes</span><h2 id="cuentas-por-pagar-titulo">Cuentas por pagar pendientes</h2></div>
+				</div>
+				<div id="cuentas-por-pagar-lista" class="caja-cuentas-pagar-lista"></div>
+				<p id="cuentas-por-pagar-vacio" class="caja-vacio">No hay cuentas por pagar pendientes.</p>
+				<p id="cuentas-por-pagar-mensaje" class="caja-mensaje" role="status" aria-live="polite"></p>
 			</section>
 
 			<section class="caja-panel" aria-labelledby="formulario-titulo">
@@ -249,8 +262,17 @@
 					</label>
 					<label class="admin-deuda-checkbox">
 						<input id="marcar-fiado" name="marcarFiado" type="checkbox">
-						Marcar como Fiado / Pago pendiente (Cuenta por cobrar)
+						<span id="marcar-fiado-etiqueta">Marcar como Fiado / Pago pendiente (Cuenta por cobrar)</span>
 					</label>
+					<div id="cuenta-por-pagar-campos" class="caja-cuenta-por-pagar-campos" hidden>
+						<label for="acreedor-cuenta-pagar">Acreedor
+							<input id="acreedor-cuenta-pagar" name="acreedor" type="text" maxlength="120" placeholder="Nombre del proveedor o prestamista">
+						</label>
+						<label for="detalle-cuenta-pagar">Detalle de la cuenta (opcional)
+							<input id="detalle-cuenta-pagar" name="detalleCuentaPagar" type="text" maxlength="300" placeholder="Material fiado o condiciones del préstamo">
+						</label>
+						<p class="caja-cuenta-por-pagar-ayuda">El monto queda pendiente y no se descuenta de caja hasta registrar un abono.</p>
+					</div>
 					<div id="clienta-fiado-nueva-campo" class="agenda-campos" hidden>
 						<label for="clienta-fiado-nombre">Nombre de la nueva clienta
 							<input id="clienta-fiado-nombre" name="clientaFiadoNombre" type="text" maxlength="100" autocomplete="off">
