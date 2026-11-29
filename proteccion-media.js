@@ -163,3 +163,15 @@ document.querySelectorAll(".video-portada").forEach((videoCard) => {
 		errorMessage.hidden = false;
 	});
 });
+// Bloquear clic derecho, arrastre y menú contextual en el visor ampliado (.lightbox)
+document.addEventListener("contextmenu", (e) => {
+  if (e.target.closest(".lightbox") || e.target.tagName === "IMG") {
+    e.preventDefault();
+  }
+});
+
+document.addEventListener("dragstart", (e) => {
+  if (e.target.closest(".lightbox") || e.target.tagName === "IMG") {
+    e.preventDefault();
+  }
+});
