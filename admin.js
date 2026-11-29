@@ -147,6 +147,12 @@ const subtabInventarioRegistro = document.getElementById("subtab-inventario-regi
 const subtabInventarioStock = document.getElementById("subtab-inventario-stock");
 const subpanelInventarioRegistro = document.getElementById("subpanel-inventario-registro");
 const subpanelInventarioStock = document.getElementById("subpanel-inventario-stock");
+const subtabCajaMovimientos = document.getElementById("subtab-caja-movimientos");
+const subtabCajaCobrar = document.getElementById("subtab-caja-cobrar");
+const subtabCajaPagar = document.getElementById("subtab-caja-pagar");
+const subpanelCajaMovimientos = document.getElementById("subpanel-caja-movimientos");
+const subpanelCajaCobrar = document.getElementById("subpanel-caja-cobrar");
+const subpanelCajaPagar = document.getElementById("subpanel-caja-pagar");
 
 const formInventario = document.getElementById("form-inventario");
 const inventarioIdInput = document.getElementById("inventario-id");
@@ -230,6 +236,7 @@ const clientasDeudaLista = document.getElementById("clientas-deuda-lista");
 const clientasDeudaVacio = document.getElementById("clientas-deuda-vacio");
 const filtroDeudaClientas = document.getElementById("filtro-deuda-clientas");
 const irCuentasPorCobrar = document.getElementById("ir-cuentas-por-cobrar");
+const irCuentasPorPagar = document.getElementById("ir-cuentas-por-pagar");
 const clientaFiadoCampo = document.getElementById("clienta-fiado-campo");
 const clientaFiadoSelect = document.getElementById("clienta-fiado");
 const marcarFiadoInput = document.getElementById("marcar-fiado");
@@ -265,7 +272,7 @@ let chartMetodosPagoInstance = null;
 // Elementos de Colapsables (Club MayNails y Agenda)
 const toggleClientasListado = document.getElementById("toggle-clientas-listado");
 const clientasListadoContenido = document.getElementById("clientas-listado-contenido");
-let clientasListadoAbierto = false;
+let clientasListadoAbierto = true;
 
 const toggleCitasArchivadas = document.getElementById("toggle-citas-archivadas");
 const agendaCitasArchivadasContenido = document.getElementById("agenda-citas-archivadas-contenido");
@@ -396,6 +403,10 @@ async function cargarTasasFirestore(usuario, fecha) {
 		actualizarMontoConvertido();
 	} catch (error) {
 		console.error("No se pudieron recuperar las tasas desde Firestore.", error);
+		if (pedirReconectarFirestore(error)) {
+			mostrarEstadoTasas("Firestore pausó la conexión. Recarga el panel para volver a sincronizar las tasas.", true);
+			return;
+		}
 		const code = error?.code ? ` (${error.code})` : "";
 		mostrarEstadoTasas(`No se pudieron recuperar las tasas de Firestore${code}; se conserva el almacenamiento local.`, true);
 	}
@@ -1021,6 +1032,19 @@ function timestampMs(timestamp) {
 	return timestamp && typeof timestamp.toMillis === "function" ? timestamp.toMillis() : 0;
 }
 
+function pedirReconectarFirestore(error) {
+	const mensaje = error instanceof Error ? error.message : String(error ?? "");
+	if (error?.code !== "failed-precondition" && !mensaje.toLowerCase().includes("terminated")) {
+		return false;
+	}
+	const recargar = window.confirm(
+		"Firestore pausó esta conexión tras un período de inactividad. La operación no pudo confirmarse. " +
+		"¿Deseas recargar el panel y reconectar para verificar el estado antes de volver a intentarlo?"
+	);
+	if (recargar) window.location.reload();
+	return true;
+}
+
 function formatearFecha(fecha) {
 	const partes = fecha.split("-");
 	return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : fecha;
@@ -1148,6 +1172,11 @@ function crearControlAbonoCuentaPorPagar(cuenta) {
 			mostrarMensajeCuentasPorPagar(`Abono registrado para ${cuenta.acreedor}. El gasto efectivo quedó incluido en Caja.`);
 		} catch (error) {
 			console.error("No se pudo registrar el abono de la cuenta por pagar.", error);
+			if (pedirReconectarFirestore(error)) {
+				mostrarMensajeCuentasPorPagar("La conexión de Firestore se pausó. Recarga el panel o vuelve a intentar el abono.", true);
+				botonAbonar.disabled = false;
+				return;
+			}
 			mostrarMensajeCuentasPorPagar(error.message || "No se pudo registrar el abono. Revisa las tasas, conexión y permisos.", true);
 			botonAbonar.disabled = false;
 		}
@@ -1434,6 +1463,10 @@ function escucharMovimientos(usuario) {
 		mostrarMensaje("", false);
 	}, (error) => {
 		console.error("No se pudieron cargar los movimientos de Firestore.", error);
+		if (pedirReconectarFirestore(error)) {
+			mostrarMensaje("Firestore pausó la conexión. Recarga el panel para volver a conectarte.", true);
+			return;
+		}
 		mostrarMensaje("No se pudieron cargar los movimientos. Revisa las reglas de seguridad de Firestore.", true);
 		authStatus.textContent = "No se pudo acceder a los datos de caja.";
 	});
@@ -1449,6 +1482,10 @@ async function eliminarMovimiento(id) {
 		mostrarMensaje("Movimiento eliminado.", false);
 	} catch (error) {
 		console.error("No se pudo eliminar el movimiento de Firestore.", error);
+		if (pedirReconectarFirestore(error)) {
+			mostrarMensaje("Firestore pausó la conexión. Recarga el panel para verificar el movimiento antes de repetir la acción.", true);
+			return;
+		}
 		mostrarMensaje("No se pudo eliminar el movimiento. Revisa tu conexión y los permisos de Firestore.", true);
 	}
 }
@@ -1886,6 +1923,10 @@ form.addEventListener("submit", async (evento) => {
 		actualizarMontoConvertido();
 	} catch (error) {
 		console.error("No se pudo guardar el movimiento en Firestore.", error);
+		if (pedirReconectarFirestore(error)) {
+			mostrarMensaje("Firestore pausó la conexión. Recarga el panel para verificar si el movimiento se guardó antes de intentarlo otra vez.", true);
+			return;
+		}
 		const code = error?.code || "sin código";
 		const detail = error?.message || String(error);
 		mostrarMensaje(`Error de Firebase: ${code} - ${detail}`, true);
@@ -1996,6 +2037,10 @@ formularioEdicion.addEventListener("submit", async (evento) => {
 		mostrarMensaje("Movimiento actualizado correctamente.", false);
 	} catch (error) {
 		console.error("No se pudo actualizar el movimiento de Firestore.", error);
+		if (pedirReconectarFirestore(error)) {
+			mostrarMensaje("Firestore pausó la conexión. Recarga el panel para verificar si los cambios se guardaron antes de volver a intentarlo.", true);
+			return;
+		}
 		const code = error?.code || "sin código";
 		const detail = error?.message || String(error);
 		mostrarMensaje(`Error de Firebase: ${code} - ${detail}`, true);
@@ -2137,6 +2182,10 @@ tasasForm.addEventListener("submit", async (evento) => {
 		mostrarMensaje("", false);
 	} catch (error) {
 		console.error("No se pudieron guardar las tasas en Firestore.", error);
+		if (pedirReconectarFirestore(error)) {
+			mostrarEstadoTasas("Firestore pausó la conexión. Las tasas se conservaron localmente; recarga para reconectar.", true);
+			return;
+		}
 		const code = error?.code || "sin código";
 		const detail = error?.message || String(error);
 		mostrarEstadoTasas(`Guardadas en este dispositivo, pero Firestore rechazó la sincronización (${code}).`, true);
@@ -2157,7 +2206,7 @@ document.getElementById("limpiar-filtros-movimiento").addEventListener("click", 
 });
 establecerHistorialAbierto(false);
 establecerGraficasAbiertas(true);
-establecerClientasListadoAbierto(false);
+establecerClientasListadoAbierto(true);
 establecerCitasArchivadasAbierto(false);
 establecerEstadisticasAgendaAbierto(false);
 
@@ -2178,11 +2227,19 @@ if (toggleEstadisticasAgenda) {
 }
 if (irCuentasPorCobrar) {
 	irCuentasPorCobrar.addEventListener("click", () => {
-		seleccionarPestana("club");
+		seleccionarPestana("caja");
+		seleccionarSubpestanaCaja("cobrar");
 		filtroDeudaClientas.value = "deuda";
 		establecerClientasListadoAbierto(true);
 		renderizarClientasDeuda();
 		clientasDeudaLista.scrollIntoView({ behavior: "smooth", block: "start" });
+	});
+}
+if (irCuentasPorPagar) {
+	irCuentasPorPagar.addEventListener("click", () => {
+		seleccionarPestana("caja");
+		seleccionarSubpestanaCaja("pagar");
+		cuentasPorPagarLista.scrollIntoView({ behavior: "smooth", block: "start" });
 	});
 }
 document.getElementById("cancelar-edicion-movimiento").addEventListener("click", cancelarEdicion);
@@ -2271,6 +2328,50 @@ function seleccionarSubpestanaInventario(vista) {
 	}
 	if (subpanelInventarioRegistro) subpanelInventarioRegistro.hidden = !esRegistro;
 	if (subpanelInventarioStock) subpanelInventarioStock.hidden = esRegistro;
+}
+
+function seleccionarSubpestanaCaja(vista) {
+	const pestanas = [
+		[subtabCajaMovimientos, subpanelCajaMovimientos, "movimientos"],
+		[subtabCajaCobrar, subpanelCajaCobrar, "cobrar"],
+		[subtabCajaPagar, subpanelCajaPagar, "pagar"]
+	];
+	for (const [tab, panel, nombre] of pestanas) {
+		const activa = nombre === vista;
+		if (tab) {
+			tab.classList.toggle("es-activa", activa);
+			tab.setAttribute("aria-selected", String(activa));
+			tab.tabIndex = activa ? 0 : -1;
+		}
+		if (panel) panel.hidden = !activa;
+	}
+}
+
+for (const [tab, vista] of [
+	[subtabCajaMovimientos, "movimientos"],
+	[subtabCajaCobrar, "cobrar"],
+	[subtabCajaPagar, "pagar"]
+]) {
+	if (!tab) continue;
+	tab.addEventListener("click", () => seleccionarSubpestanaCaja(vista));
+	tab.addEventListener("keydown", (evento) => {
+		if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(evento.key)) return;
+		evento.preventDefault();
+		const tabs = [
+			[subtabCajaMovimientos, "movimientos"],
+			[subtabCajaCobrar, "cobrar"],
+			[subtabCajaPagar, "pagar"]
+		].filter(([pestana]) => pestana);
+		const indice = tabs.findIndex(([pestana]) => pestana === tab);
+		const siguienteIndice = evento.key === "Home"
+			? 0
+			: evento.key === "End"
+				? tabs.length - 1
+				: (indice + (evento.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+		const [siguiente, siguienteVista] = tabs[siguienteIndice];
+		seleccionarSubpestanaCaja(siguienteVista);
+		siguiente.focus();
+	});
 }
 
 if (subtabInventarioRegistro) {
@@ -2512,6 +2613,10 @@ async function ajustarStockInventario(item, delta) {
 		});
 	} catch (error) {
 		console.error("No se pudo ajustar el stock del producto.", error);
+		if (pedirReconectarFirestore(error)) {
+			mostrarMensajeInventario("Firestore pausó la conexión. Recarga el panel para verificar el stock antes de volver a intentarlo.", true);
+			return;
+		}
 		mostrarMensajeInventario("No se pudo actualizar la cantidad en Firestore.", true);
 	}
 }
@@ -2527,6 +2632,10 @@ async function eliminarInsumoInventario(item) {
 		mostrarMensajeInventario("Insumo eliminado del inventario.", false);
 	} catch (error) {
 		console.error("No se pudo eliminar el insumo.", error);
+		if (pedirReconectarFirestore(error)) {
+			mostrarMensajeInventario("Firestore pausó la conexión. Recarga el panel para verificar si el insumo se eliminó.", true);
+			return;
+		}
 		mostrarMensajeInventario("No se pudo eliminar el insumo. Revisa tu conexión.", true);
 	}
 }
@@ -2557,6 +2666,10 @@ function escucharInventario(usuario) {
 		renderizarInventario();
 	}, (error) => {
 		console.error("No se pudo escuchar la colección inventario.", error);
+		if (pedirReconectarFirestore(error)) {
+			mostrarMensajeInventario("Firestore pausó la conexión. Recarga el panel para reconectar.", true);
+			return;
+		}
 		mostrarMensajeInventario("No se pudo cargar el inventario. Revisa las reglas de Firestore.", true);
 	});
 }
@@ -2654,6 +2767,10 @@ if (formInventario) {
 			}
 		} catch (error) {
 			console.error("No se pudo guardar el insumo en Firestore.", error);
+			if (pedirReconectarFirestore(error)) {
+				mostrarMensajeInventario("Firestore pausó la conexión. Recarga el panel para verificar si el insumo se guardó.", true);
+				return;
+			}
 			const code = error?.code || "sin código";
 			mostrarMensajeInventario(`Error al guardar el insumo (${code}). Revisa tu conexión y permisos.`, true);
 		} finally {
@@ -3036,6 +3153,10 @@ function escucharFidelidad(usuario) {
 		}
 	}, (error) => {
 		console.error("No se pudieron cargar las fichas de fidelidad.", error);
+		if (pedirReconectarFirestore(error)) {
+			establecerMensajeClub("Firestore pausó la conexión. Recarga el panel para volver a conectarte.", true);
+			return;
+		}
 		establecerMensajeClub("No se pudieron cargar las clientas y sus saldos. Revisa la conexión y los permisos de Firestore.", true);
 	});
 }
@@ -3131,6 +3252,12 @@ async function registrarAbonoClienta(clienta, valor, metodo, registrarEnCaja) {
 		actualizarResumen();
 	} catch (error) {
 		console.error("No se pudo registrar el abono de la clienta.", error);
+		if (pedirReconectarFirestore(error)) {
+			const texto = "Firestore pausó la conexión. Recarga el panel para verificar el saldo antes de repetir el abono.";
+			establecerMensajeClub(texto, true);
+			mostrarMensaje(texto, true);
+			return;
+		}
 		const code = error?.code || "sin código";
 		const detail = error?.message || String(error);
 		const texto = `Error de Firebase: ${code} - ${detail}`;
@@ -3245,6 +3372,10 @@ async function cargarConfiguracionAgenda() {
 		}
 	} catch (error) {
 		console.error("No se pudo cargar la disponibilidad de la agenda.", error);
+		if (pedirReconectarFirestore(error)) {
+			establecerMensajeAgenda("Firestore pausó la conexión. Recarga el panel para volver a sincronizar la disponibilidad.", true);
+			return;
+		}
 		establecerMensajeAgenda("No se pudo cargar la configuración. Revisa las reglas de Firestore.", true);
 	}
 }
@@ -3256,6 +3387,10 @@ function escucharConfigAgenda(usuario) {
 		renderizarBloqueos(snapshot.docs);
 	}, (error) => {
 		console.error("No se pudo escuchar la configuración de agenda en Firestore.", error);
+		if (pedirReconectarFirestore(error)) {
+			establecerMensajeAgenda("Firestore pausó la conexión. Recarga el panel para volver a conectarte.", true);
+			return;
+		}
 		establecerMensajeAgenda("No se pudo actualizar la lista de bloqueos. Revisa las reglas de Firestore.", true);
 	});
 }
@@ -3288,6 +3423,11 @@ function renderizarBloqueos(documentos) {
 				establecerMensajeAgenda("Bloqueo eliminado.");
 			} catch (error) {
 				console.error("No se pudo eliminar el bloqueo de agenda.", error);
+				if (pedirReconectarFirestore(error)) {
+					establecerMensajeAgenda("Firestore pausó la conexión. Recarga el panel para verificar el bloqueo antes de repetir la acción.", true);
+					eliminar.disabled = false;
+					return;
+				}
 				establecerMensajeAgenda("No se pudo eliminar el bloqueo.", true);
 				eliminar.disabled = false;
 			}
@@ -3319,6 +3459,10 @@ agendaConfigForm.addEventListener("submit", async (evento) => {
 		establecerMensajeAgenda("Horario guardado y publicado.");
 	} catch (error) {
 		console.error("No se pudo guardar el horario de agenda.", error);
+		if (pedirReconectarFirestore(error)) {
+			establecerMensajeAgenda("Firestore pausó la conexión. Recarga el panel para verificar el horario antes de volver a guardarlo.", true);
+			return;
+		}
 		establecerMensajeAgenda("No se pudo guardar el horario. Revisa los permisos de Firestore.", true);
 	}
 });
@@ -3359,6 +3503,10 @@ agendaBloqueoForm.addEventListener("submit", async (evento) => {
 		establecerMensajeAgenda("Bloqueo guardado.");
 	} catch (error) {
 		console.error("No se pudo guardar el bloqueo de agenda.", error);
+		if (pedirReconectarFirestore(error)) {
+			establecerMensajeAgenda("Firestore pausó la conexión. Recarga el panel para verificar el bloqueo antes de volver a guardarlo.", true);
+			return;
+		}
 		establecerMensajeAgenda("No se pudo guardar el bloqueo. Revisa los permisos de Firestore.", true);
 	}
 });
@@ -3509,6 +3657,12 @@ function crearFilaCita(cita) {
 			citasAdminMensaje.classList.remove("es-error");
 		} catch (error) {
 			console.error("No se pudo cambiar el estado de la cita.", error);
+			if (pedirReconectarFirestore(error)) {
+				citasAdminMensaje.textContent = "Firestore pausó la conexión. Recarga el panel para verificar el estado de la cita antes de volver a intentarlo.";
+				citasAdminMensaje.classList.add("es-error");
+				guardar.disabled = false;
+				return;
+			}
 			citasAdminMensaje.textContent = error.message || "No se pudo actualizar la cita.";
 			citasAdminMensaje.classList.add("es-error");
 			guardar.disabled = false;
@@ -3531,6 +3685,13 @@ function crearFilaCita(cita) {
 				citasAdminMensaje.textContent = mensajeCitaPersistente;
 			} catch (error) {
 				console.error("No se pudo marcar la cita como atendida.", error);
+				if (pedirReconectarFirestore(error)) {
+					citasAdminMensaje.textContent = "Firestore pausó la conexión. Recarga el panel para verificar la cita antes de marcarla otra vez.";
+					citasAdminMensaje.classList.add("es-error");
+					atendida.disabled = false;
+					atendida.textContent = "✓ Atendida";
+					return;
+				}
 				citasAdminMensaje.textContent = error.message || "No se pudo marcar la cita como atendida.";
 				citasAdminMensaje.classList.add("es-error");
 				atendida.disabled = false;
@@ -3551,6 +3712,13 @@ function crearFilaCita(cita) {
 			if (!eliminada) eliminar.disabled = false;
 		} catch (error) {
 			console.error("No se pudo eliminar la cita.", error);
+			if (pedirReconectarFirestore(error)) {
+				mensajeCitaPersistente = "";
+				citasAdminMensaje.textContent = "Firestore pausó la conexión. Recarga el panel para verificar si la cita se eliminó.";
+				citasAdminMensaje.classList.add("es-error");
+				eliminar.disabled = false;
+				return;
+			}
 			mensajeCitaPersistente = "";
 			citasAdminMensaje.textContent = error.message || "No se pudo eliminar la cita.";
 			citasAdminMensaje.classList.add("es-error");
@@ -3824,11 +3992,21 @@ function escucharCitas(usuario) {
 			await cargarEstadisticasAgenda(citasAgenda);
 		} catch (error) {
 			console.error("No se pudieron cargar los datos de agenda.", error);
+			if (pedirReconectarFirestore(error)) {
+				citasAdminMensaje.textContent = "Firestore pausó la conexión. Recarga el panel para volver a consultar las citas.";
+				citasAdminMensaje.classList.add("es-error");
+				return;
+			}
 			citasAdminMensaje.textContent = "No se pudieron cargar las citas y sus datos privados.";
 			citasAdminMensaje.classList.add("es-error");
 		}
 	}, (error) => {
 		console.error("No se pudieron consultar las citas.", error);
+		if (pedirReconectarFirestore(error)) {
+			citasAdminMensaje.textContent = "Firestore pausó la conexión. Recarga el panel para volver a consultar las citas.";
+			citasAdminMensaje.classList.add("es-error");
+			return;
+		}
 		citasAdminMensaje.textContent = "No se pudieron cargar las citas. Revisa las reglas de Firestore.";
 		citasAdminMensaje.classList.add("es-error");
 	});
@@ -4109,6 +4287,10 @@ clubAdminForm.addEventListener("submit", async (evento) => {
 		renderizarTarjetaClub(clientaNueva);
 	} catch (error) {
 		console.error("No se pudo buscar o registrar la clienta.", error);
+		if (pedirReconectarFirestore(error)) {
+			establecerMensajeClub("Firestore pausó la conexión. Recarga el panel para verificar si la tarjeta se registró antes de intentarlo otra vez.", true);
+			return;
+		}
 		establecerMensajeClub(error.message || "No se pudo buscar o guardar la tarjeta. Comprueba los permisos de Firestore.", true);
 	} finally {
 		clubEnCurso = false;
@@ -4200,6 +4382,10 @@ clubGuardarPerfil.addEventListener("click", async () => {
 		renderizarClientasDeuda();
 	} catch (error) {
 		console.error("No se pudo actualizar el perfil de la clienta.", error);
+		if (pedirReconectarFirestore(error)) {
+			establecerMensajeClub("Firestore pausó la conexión. Recarga el panel para verificar si el perfil se actualizó.", true);
+			return;
+		}
 		establecerMensajeClub(error.message || "No se pudo actualizar el perfil. Revisa los permisos de Firestore.", true);
 	} finally {
 		clubEnCurso = false;
@@ -4241,6 +4427,10 @@ async function sumarReferidaClub() {
 			: `Referida confirmada. La clienta ahora tiene ${clienta.referidosCiclo}/2; su bono disponible es ${porcentajeTexto(clienta.referidosCiclo * 2.5)}.`);
 	} catch (error) {
 		console.error("No se pudo sumar la referida de la clienta.", error);
+		if (pedirReconectarFirestore(error)) {
+			establecerMensajeClub("Firestore pausó la conexión. Recarga el panel para verificar el progreso antes de volver a intentarlo.", true);
+			return;
+		}
 		establecerMensajeClub(error.message || "No se pudo sumar la referida. Revisa los permisos de Firestore.", true);
 	} finally {
 		clubEnCurso = false;
@@ -4337,6 +4527,10 @@ async function cambiarVisitasClub(accion) {
 				: `Premio de ${porcentajeTexto(tarjeta.porcentajeDescuento)} canjeado; las visitas y el ciclo de referidas volvieron a cero.`);
 	} catch (error) {
 		console.error("No se pudo actualizar la tarjeta de fidelidad.", error);
+		if (pedirReconectarFirestore(error)) {
+			establecerMensajeClub("Firestore pausó la conexión. Recarga el panel para verificar el estado de la tarjeta antes de volver a intentarlo.", true);
+			return;
+		}
 		establecerMensajeClub(error.message || "No se pudo actualizar la tarjeta. Revisa los permisos de Firestore.", true);
 	} finally {
 		clubEnCurso = false;
@@ -4420,6 +4614,10 @@ async function cambiarPinClub() {
 		establecerMensajeClub("PIN actualizado. Indícale el nuevo PIN a la clienta.");
 	} catch (error) {
 		console.error("No se pudo cambiar el PIN de la tarjeta.", error);
+		if (pedirReconectarFirestore(error)) {
+			establecerMensajeClub("Firestore pausó la conexión. Recarga el panel para verificar el PIN antes de repetir la acción.", true);
+			return;
+		}
 		establecerMensajeClub(error.message || "No se pudo cambiar el PIN. Comprueba los permisos de Firestore.", true);
 	} finally {
 		clubEnCurso = false;

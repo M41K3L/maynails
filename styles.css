@@ -680,4 +680,10 @@ label,.caja-auth-status,.caja-card span,.caja-metodos-grid span,.caja-tasas-form
 .caja-pagar-abono input,.caja-pagar-abono select{width:100%;min-height:42px;padding:8px 10px;border:1px solid var(--borde);background:var(--fondo);color:var(--texto);font:inherit}
 .caja-cuentas-pagar .caja-vacio[hidden]{display:none}
 @media(max-width:700px){.caja-cuenta-por-pagar-campos{grid-template-columns:1fr}.caja-pagar-abono{grid-template-columns:1fr}.caja-pagar-abono button{justify-self:start}}
+.caja-subpestanas{display:flex;flex-wrap:wrap;width:100%;margin:0 0 18px}
+.caja-subpestanas .inventario-subpestana{flex:1 1 180px}
+.caja-subpanel[hidden]{display:none}
+.caja-subpanel{margin-top:0}
+.caja-card-cuentas-pagar .caja-link-rapido{justify-self:start}
+@media(max-width:700px){.caja-subpestanas{align-items:stretch}.caja-subpestanas .inventario-subpestana{flex:1 1 100%;text-align:left}}
 @media(max-width:420px){html{font-size:16px}.caja-gastos-checkboxes{grid-template-columns:1fr}}

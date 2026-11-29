@@ -17,7 +17,7 @@
 	<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 	<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 	<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-	<script type="module" src="admin.js?v=maynails-admin-v9"></script>
+	<script type="module" src="admin.js?v=maynails-admin-v10"></script>
 </head>
 <body>
 	<header>
@@ -46,6 +46,12 @@
 				<button id="tab-club" class="admin-pestana" type="button" role="tab" aria-selected="false" aria-controls="panel-club" tabindex="-1">Gestión Club MayNails</button>
 			</nav>
 			<div id="panel-caja" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-caja">
+			<nav class="inventario-subpestanas caja-subpestanas" aria-label="Vistas de Caja y Contabilidad" role="tablist">
+				<button id="subtab-caja-movimientos" class="inventario-subpestana es-activa" type="button" role="tab" aria-selected="true" aria-controls="subpanel-caja-movimientos">Caja y Movimientos</button>
+				<button id="subtab-caja-cobrar" class="inventario-subpestana" type="button" role="tab" aria-selected="false" aria-controls="subpanel-caja-cobrar" tabindex="-1">Cuentas por Cobrar</button>
+				<button id="subtab-caja-pagar" class="inventario-subpestana" type="button" role="tab" aria-selected="false" aria-controls="subpanel-caja-pagar" tabindex="-1">Cuentas por Pagar</button>
+			</nav>
+			<div id="subpanel-caja-movimientos" class="caja-subpanel" role="tabpanel" aria-labelledby="subtab-caja-movimientos">
 			<section class="caja-panel caja-tasas" aria-labelledby="tasas-titulo">
 				<div class="caja-panel-cabecera">
 					<div><span class="tag">Conversión diaria</span><h2 id="tasas-titulo">Tasas cambiarias</h2></div>
@@ -96,6 +102,7 @@
 					<article class="caja-card caja-card-cuentas-pagar">
 						<span>Por pagar (Fiados / Préstamos)</span>
 						<strong id="total-cuentas-por-pagar">$0.00</strong>
+						<button id="ir-cuentas-por-pagar" class="caja-link-rapido" type="button">Ver cuentas por pagar</button>
 					</article>
 				</div>
 				<div class="caja-metodos" aria-label="Ingresos por método de pago">
@@ -120,15 +127,6 @@
 						<div><span>Otros</span><strong id="gasto-otros">$0.00</strong></div>
 					</div>
 				</div>
-			</section>
-
-			<section class="caja-panel caja-cuentas-pagar" aria-labelledby="cuentas-por-pagar-titulo">
-				<div class="caja-panel-cabecera">
-					<div><span class="tag">Obligaciones pendientes</span><h2 id="cuentas-por-pagar-titulo">Cuentas por pagar pendientes</h2></div>
-				</div>
-				<div id="cuentas-por-pagar-lista" class="caja-cuentas-pagar-lista"></div>
-				<p id="cuentas-por-pagar-vacio" class="caja-vacio">No hay cuentas por pagar pendientes.</p>
-				<p id="cuentas-por-pagar-mensaje" class="caja-mensaje" role="status" aria-live="polite"></p>
 			</section>
 
 			<section class="caja-panel" aria-labelledby="formulario-titulo">
@@ -325,6 +323,42 @@
 					</div>
 				</form>
 				<p id="caja-mensaje" class="caja-mensaje" role="status" aria-live="polite"></p>
+			</section>
+			</div>
+
+			<section id="subpanel-caja-cobrar" class="caja-panel caja-subpanel" role="tabpanel" aria-labelledby="subtab-caja-cobrar" hidden>
+				<section class="admin-clientas-listado" aria-labelledby="clientas-listado-titulo">
+					<div class="caja-panel-cabecera admin-clientas-cabecera">
+						<div><span class="tag">Saldos pendientes</span><h2 id="clientas-listado-titulo">Cuentas por cobrar de clientas</h2></div>
+						<div class="admin-clientas-controles">
+							<label>Mostrar
+								<select id="filtro-deuda-clientas">
+									<option value="deuda">Con deuda pendiente</option>
+									<option value="todas">Todas</option>
+									<option value="aldia">Al día</option>
+								</select>
+							</label>
+							<button id="toggle-clientas-listado" class="caja-historial-toggle" type="button" aria-expanded="true" aria-controls="clientas-listado-contenido">Ocultar listado</button>
+						</div>
+					</div>
+					<div id="clientas-listado-contenido" class="admin-collapsible-contenido is-open">
+						<div class="admin-collapsible-interior">
+							<div id="clientas-deuda-lista" class="admin-clientas-grid"></div>
+							<p id="clientas-deuda-vacio" class="caja-vacio" hidden>No hay clientas con deuda pendiente.</p>
+						</div>
+					</div>
+				</section>
+			</section>
+
+			<section id="subpanel-caja-pagar" class="caja-panel caja-subpanel" role="tabpanel" aria-labelledby="subtab-caja-pagar" hidden>
+				<section class="caja-cuentas-pagar" aria-labelledby="cuentas-por-pagar-titulo">
+					<div class="caja-panel-cabecera">
+						<div><span class="tag">Obligaciones pendientes</span><h2 id="cuentas-por-pagar-titulo">Cuentas por pagar pendientes</h2></div>
+					</div>
+					<div id="cuentas-por-pagar-lista" class="caja-cuentas-pagar-lista"></div>
+					<p id="cuentas-por-pagar-vacio" class="caja-vacio">No hay cuentas por pagar pendientes.</p>
+					<p id="cuentas-por-pagar-mensaje" class="caja-mensaje" role="status" aria-live="polite"></p>
+				</section>
 			</section>
 			</div>
 
@@ -833,27 +867,6 @@
 						</form>
 					</div>
 				</article>
-				<section class="admin-clientas-listado" aria-labelledby="clientas-listado-titulo">
-					<div class="caja-panel-cabecera admin-clientas-cabecera">
-						<div><span class="tag">Seguimiento de cuentas</span><h3 id="clientas-listado-titulo">Directorio de clientas y saldos</h3></div>
-						<div class="admin-clientas-controles">
-							<label>Mostrar
-								<select id="filtro-deuda-clientas">
-									<option value="todas">Todas</option>
-									<option value="aldia">Al día</option>
-									<option value="deuda">⚠️ Con deuda pendiente (Morosas)</option>
-								</select>
-							</label>
-							<button id="toggle-clientas-listado" class="caja-historial-toggle" type="button" aria-expanded="false" aria-controls="clientas-listado-contenido">Mostrar listado (0)</button>
-						</div>
-					</div>
-					<div id="clientas-listado-contenido" class="admin-collapsible-contenido">
-						<div class="admin-collapsible-interior">
-							<div id="clientas-deuda-lista" class="admin-clientas-grid"></div>
-							<p id="clientas-deuda-vacio" class="caja-vacio" hidden>No hay clientas que coincidan con este filtro.</p>
-						</div>
-					</div>
-				</section>
 			</section>
 		</section>
 	</main>

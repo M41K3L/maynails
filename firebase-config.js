@@ -1,5 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
+	getFirestore,
 	initializeFirestore,
 	persistentLocalCache,
 	persistentMultipleTabManager
@@ -16,9 +17,17 @@ const firebaseConfig = {
 };
 
 export const firebaseApp = initializeApp(firebaseConfig);
-export const db = initializeFirestore(firebaseApp, {
-	localCache: persistentLocalCache({
-		tabManager: persistentMultipleTabManager()
-	}),
-	experimentalAutoDetectLongPolling: true
-});
+let firestore;
+try {
+	firestore = initializeFirestore(firebaseApp, {
+		localCache: persistentLocalCache({
+			tabManager: persistentMultipleTabManager()
+		}),
+		experimentalForceLongPolling: true
+	});
+} catch (error) {
+	console.warn("No se pudo inicializar Firestore con long polling; se usará la configuración predeterminada.", error);
+	firestore = getFirestore(firebaseApp);
+}
+
+export const db = firestore;
