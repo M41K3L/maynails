@@ -38,6 +38,8 @@ const submitButton = document.getElementById("reservar-cita");
 const EMAILS_CITAS_ENVIADOS_KEY = "maynails-correos-citas-enviados";
 const SERVICIOS_MANOS = new Set(["Manicure", "Nivelación", "Softgel", "Jelly", "Dual", "Acrílico"]);
 const SERVICIOS_PIES = new Set(["Pedicure", "Quiropedia", "Láser"]);
+const parametrosCatalogo = new URLSearchParams(window.location.search);
+const seleccionCatalogo = parametrosCatalogo.get("estilo") || parametrosCatalogo.get("servicio");
 let duracionTotal = 0;
 let duracionServiciosBase = 0;
 let minutosTraslado = 0;
@@ -471,6 +473,35 @@ titularTelefonoInput.addEventListener("blur", () => {
 });
 fechaInput.min = fechaLocal();
 fechaInput.addEventListener("change", actualizarDisponibilidad);
+
+if (seleccionCatalogo?.trim()) {
+	const catalogoNormalizado = seleccionCatalogo
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.toLocaleLowerCase("es");
+	const palabrasClaveServicios = {
+		Manicure: ["manicur"],
+		"Nivelación": ["nivelacion"],
+		Softgel: ["softgel"],
+		Jelly: ["jelly"],
+		Dual: ["dual"],
+		"Acrílico": ["acril"],
+		Pedicure: ["pedicur"],
+		Quiropedia: ["quiroped"],
+		"Láser": ["laser"]
+	};
+	const servicioCoincidente = [...formulario.querySelectorAll("input[name='serviciosTitular']")]
+		.find((checkbox) => palabrasClaveServicios[checkbox.value]?.some((palabra) => catalogoNormalizado.includes(palabra)));
+	if (servicioCoincidente) {
+		servicioCoincidente.checked = true;
+		servicioCoincidente.dispatchEvent(new Event("change", { bubbles: true }));
+	}
+
+	const notasInput = formulario.querySelector("#notas, textarea[name*='nota']");
+	if (notasInput && !notasInput.value.trim()) {
+		notasInput.value = `Estilo de referencia: ${seleccionCatalogo.trim()}`;
+	}
+}
 
 formulario.addEventListener("submit", async (evento) => {
 	evento.preventDefault();

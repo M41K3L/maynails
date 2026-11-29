@@ -647,6 +647,9 @@ label,.caja-auth-status,.caja-card span,.caja-metodos-grid span,.caja-tasas-form
 .agenda-domicilio-campos{grid-column:1/-1}
 .agenda-aviso-domicilio{grid-column:1/-1;margin:0}
 .agenda-resumen-confirmacion{max-width:850px;margin:16px auto;padding:14px 18px;border:1px solid var(--borde);background:var(--superficie);color:var(--texto)}
+.servicios-adicionales ul{grid-template-columns:repeat(2,minmax(0,1fr))}
+.servicios-adicionales .servicio-card-agendar{margin-top:0;padding-top:8px;font-size:.8rem}
+@media(max-width:700px){.servicios-adicionales ul{grid-template-columns:1fr}}
 .agenda-whatsapp-confirmacion{margin:8px auto}
 .caja-card-fiados{display:grid;align-content:start;gap:8px}
 .caja-link-rapido{justify-self:start;padding:0;border:0;background:transparent;color:var(--rosa);font:inherit;text-decoration:underline;cursor:pointer}

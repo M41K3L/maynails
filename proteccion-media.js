@@ -58,7 +58,6 @@ watermark.textContent = "MayNails Studio";
 figure.append(enlargedImage, watermark);
 const reserveLink = document.createElement("a");
 reserveLink.className = "media-lightbox-reservar";
-reserveLink.href = "/agenda";
 reserveLink.textContent = "Reservar este estilo";
 
 dialog.append(toolbar, figure, reserveLink);
@@ -71,6 +70,19 @@ document.querySelectorAll(".media-shield.is-image img").forEach((image) => {
 	image.setAttribute("role", "button");
 });
 
+function nombreEstiloDeTarjeta(tarjeta, imagen) {
+	const nombre = tarjeta?.dataset.estilo ||
+		tarjeta?.querySelector("h2, h3")?.textContent ||
+		imagen?.alt ||
+		"Estilo seleccionado";
+	if (tarjeta && !tarjeta.dataset.estilo) tarjeta.dataset.estilo = nombre.trim();
+	return nombre.trim();
+}
+
+document.querySelectorAll(".galeria-card").forEach((tarjeta) => {
+	nombreEstiloDeTarjeta(tarjeta, tarjeta.querySelector("img"));
+});
+
 document.addEventListener("click", (event) => {
 	if (!(event.target instanceof HTMLImageElement)) return;
 	if (!event.target.closest(".media-shield.is-image")) return;
@@ -78,8 +90,12 @@ document.addEventListener("click", (event) => {
 	lastFocusedImage = event.target;
 	enlargedImage.src = event.target.currentSrc || event.target.src;
 	enlargedImage.alt = event.target.alt;
-	title.textContent = event.target.closest(".galeria-card")?.querySelector("h2")?.textContent ||
-		event.target.alt;
+	const tarjeta = event.target.closest(".galeria-card");
+	const nombreEstilo = nombreEstiloDeTarjeta(tarjeta, event.target);
+	title.textContent = nombreEstilo;
+	const agendaUrl = new URL("agenda.html", window.location.href);
+	agendaUrl.searchParams.set("estilo", nombreEstilo);
+	reserveLink.href = agendaUrl.href;
 	dialog.showModal();
 	closeButton.focus();
 });

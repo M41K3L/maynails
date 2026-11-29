@@ -1,8 +1,11 @@
-const CACHE_NAME = "maynails-admin-v9";
+const CACHE_NAME = "maynails-admin-v11";
 const CACHE_PREFIX = "maynails-";
 const PRECACHE_URLS = [
 	"./",
 	"./index.html",
+	"./galeria.html",
+	"./servicios.html",
+	"./proteccion-media.js",
 	"./admin.html",
 	"./admin.js",
 	"./firebase-config.js",
