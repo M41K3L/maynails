@@ -109,7 +109,10 @@
 				<button id="reservar-cita" class="boton agenda-submit" type="submit">Solicitar reserva</button>
 				<p id="agenda-mensaje" class="agenda-mensaje" role="status" aria-live="polite"></p>
 				<p id="agenda-resumen-confirmacion" class="agenda-resumen-confirmacion" role="status" aria-live="polite" hidden></p>
-				<a id="agenda-confirmar-whatsapp" class="boton agenda-whatsapp-confirmacion" href="#" target="_blank" rel="noopener" hidden>Enviar solicitud por WhatsApp</a>
+				<div id="confirmacion-whatsapp" hidden>
+					<p>¿Deseas enviar también los detalles de tu cita por WhatsApp?</p>
+					<a id="link-confirmacion-whatsapp" href="#" target="_blank" rel="noopener">📲 Enviar detalles por WhatsApp</a>
+				</div>
 				<div id="agenda-enlaces-calendario" class="agenda-enlaces-calendario" hidden>
 					<p>Guarda la fecha en tu calendario:</p>
 					<a id="agenda-google-calendar" class="boton" target="_blank" rel="noopener">Añadir a Google Calendar</a>

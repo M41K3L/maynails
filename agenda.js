@@ -33,7 +33,8 @@ const enlacesCalendario = document.getElementById("agenda-enlaces-calendario");
 const googleCalendarLink = document.getElementById("agenda-google-calendar");
 const descargarIcsLink = document.getElementById("agenda-descargar-ics");
 const resumenConfirmacion = document.getElementById("agenda-resumen-confirmacion");
-const whatsappConfirmacion = document.getElementById("agenda-confirmar-whatsapp");
+const confirmacionWhatsapp = document.getElementById("confirmacion-whatsapp");
+const linkConfirmacionWhatsapp = document.getElementById("link-confirmacion-whatsapp");
 const submitButton = document.getElementById("reservar-cita");
 const EMAILS_CITAS_ENVIADOS_KEY = "maynails-correos-citas-enviados";
 const SERVICIOS_MANOS = new Set(["Manicure", "Nivelación", "Softgel", "Jelly", "Dual", "Acrílico"]);
@@ -563,7 +564,7 @@ formulario.addEventListener("submit", async (evento) => {
 	mostrarMensaje(agendaMensaje, "Confirmando disponibilidad y enviando tu solicitud…");
 	enlacesCalendario.hidden = true;
 	resumenConfirmacion.hidden = true;
-	whatsappConfirmacion.hidden = true;
+	confirmacionWhatsapp.hidden = true;
 	try {
 		const fecha = fechaInput.value;
 		const hora = horaInput.value;
@@ -678,14 +679,19 @@ formulario.addEventListener("submit", async (evento) => {
 			mostrarEnlacesCalendario(enlaces);
 		}
 		const mensajeWhatsApp = [
-			`Hola, solicito confirmar mi cita en MayNails Studio para el ${fecha}, de ${formatearHora12h(`${hora} - ${horaTexto(finMinutos)}`)}.`,
+			`Hola, solicito confirmar mi cita en MayNails Studio.`,
+			`Nombre: ${nombre}.`,
+			`Teléfono: ${telefono}.`,
 			`Servicios: ${resumenServicios}.`,
+			`Fecha: ${fecha}.`,
+			`Hora: ${formatearHora12h(`${hora} - ${horaTexto(finMinutos)}`)}.`,
 			`Modalidad: ${modalidad === "domicilio" ? `Servicio a domicilio · ${zonaDomicilio}` : "En el estudio (MayNails Studio)"}.`,
 			direccionDomicilio ? `Dirección: ${direccionDomicilio}.` : "",
+			`Notas: ${notas || "Sin notas adicionales"}.`,
 			"Toda cancelación o reprogramación debe realizarse con al menos 24 horas de anticipación para poder liberar ese espacio para otra persona."
 		].filter(Boolean).join("\n");
-		whatsappConfirmacion.href = `https://wa.me/584242079359?text=${encodeURIComponent(mensajeWhatsApp)}`;
-		whatsappConfirmacion.hidden = false;
+		linkConfirmacionWhatsapp.href = `https://wa.me/584242079359?text=${encodeURIComponent(mensajeWhatsApp)}`;
+		confirmacionWhatsapp.hidden = false;
 		resumenConfirmacion.textContent = `Solicitud enviada para ${fecha}, de ${formatearHora12h(`${hora} - ${horaTexto(finMinutos)}`)}. ${modalidad === "domicilio" ? `Servicio a domicilio en zona ${zonaDomicilio}, dirección: ${direccionDomicilio}. Se reservaron ${formatoDuracion(duracionTotal)}, incluidos ${formatoDuracion(minutosTraslado)} de traslado ida y vuelta.` : "Modalidad: en el estudio."} Recuerda que toda cancelación o reprogramación requiere al menos 24 horas de anticipación para liberar el espacio.`;
 		resumenConfirmacion.hidden = false;
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = "maynails-admin-v11";
+const CACHE_NAME = "maynails-admin-v12";
 const CACHE_PREFIX = "maynails-";
 const PRECACHE_URLS = [
 	"./",
