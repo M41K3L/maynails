@@ -144,9 +144,13 @@ const tabClub = document.getElementById("tab-club");
 const tabAgenda = document.getElementById("tab-agenda");
 
 const garantiasBuscador = document.getElementById("garantias-buscador");
+const garantiasFiltrosBotones = [...document.querySelectorAll("[data-filtro-garantia]")];
 const garantiasLista = document.getElementById("garantias-lista");
 const garantiasVacio = document.getElementById("garantias-vacio");
 const garantiasResumen = document.getElementById("garantias-resumen");
+const exportarEstadisticasBtn = document.getElementById("exportar-estadisticas-xlsx");
+const estadisticasExportarMensaje = document.getElementById("estadisticas-exportar-mensaje");
+let filtroGarantiaEstado = "todas";
 const modalEvidenciaAtencion = document.getElementById("modal-evidencia-atencion");
 const evidenciaAtencionForm = document.getElementById("evidencia-atencion-form");
 const evidenciaCitaResumen = document.getElementById("evidencia-cita-resumen");
@@ -4993,7 +4997,8 @@ function formatearFechaHoraAtencion(cita, atencionMs) {
 			month: "short",
 			year: "numeric",
 			hour: "2-digit",
-			minute: "2-digit"
+			minute: "2-digit",
+			hour12: true
 		});
 	}
 	const horaRango = cita.horaFin ? `${cita.hora} – ${cita.horaFin}` : (cita.hora || "");
@@ -5061,10 +5066,21 @@ function renderizarHistorialGarantias() {
 	const filtroDigitos = filtro.replace(/\D/g, "");
 	const atendidas = citasAgenda
 		.filter((cita) => cita.estado === "atendida")
-		.map((cita) => ({ cita, atencionMs: obtenerTimestampAtencionMs(cita) }))
+		.map((cita) => {
+			const atencionMs = obtenerTimestampAtencionMs(cita);
+			return {
+				cita,
+				atencionMs,
+				garantia: calcularEstadoGarantia(atencionMs)
+			};
+		})
 		.sort((a, b) => b.atencionMs - a.atencionMs);
 
-	const filtradas = atendidas.filter(({ cita }) => {
+	const totalEnGarantia = atendidas.filter(({ garantia }) => garantia.activa).length;
+
+	const filtradas = atendidas.filter(({ cita, garantia }) => {
+		if (filtroGarantiaEstado === "vigentes" && !garantia.activa) return false;
+		if (filtroGarantiaEstado === "vencidas" && garantia.activa) return false;
 		if (!filtro) return true;
 		const titular = cita.datos?.titular || {};
 		const nombre = (titular.nombre || "").toLocaleLowerCase("es");
@@ -5077,20 +5093,19 @@ function renderizarHistorialGarantias() {
 
 	garantiasLista.replaceChildren();
 	if (garantiasResumen) {
-		const enGarantia = atendidas.filter(({ atencionMs }) => calcularEstadoGarantia(atencionMs).activa).length;
-		garantiasResumen.textContent = `${atendidas.length} ${atendidas.length === 1 ? "cita atendida" : "citas atendidas"} · ${enGarantia} en garantía vigente`;
+		garantiasResumen.textContent = `Mostrando ${filtradas.length} de ${atendidas.length} ${atendidas.length === 1 ? "cita" : "citas"} · ${totalEnGarantia} en garantía vigente`;
 	}
 
 	if (!filtradas.length) {
 		garantiasVacio.textContent = atendidas.length
-			? "No hay citas atendidas que coincidan con tu búsqueda."
+			? "No hay citas atendidas que coincidan con los filtros actuales."
 			: "Todavía no hay citas atendidas registradas.";
 		garantiasVacio.hidden = false;
 		return;
 	}
 	garantiasVacio.hidden = true;
 
-	for (const { cita, atencionMs } of filtradas) {
+	for (const { cita, atencionMs, garantia } of filtradas) {
 		const datos = cita.datos || {};
 		const titular = datos.titular || {};
 		const nombre = titular.nombre || "Clienta sin nombre";
@@ -5099,64 +5114,33 @@ function renderizarHistorialGarantias() {
 		const diseno = typeof datos.disenoAplicado === "string" ? datos.disenoAplicado.trim() : "";
 		const foto = typeof datos.fotoEvidenciaBase64 === "string" ? datos.fotoEvidenciaBase64 : "";
 		const fechaHora = formatearFechaHoraAtencion(cita, atencionMs);
-		const garantia = calcularEstadoGarantia(atencionMs);
 
 		const card = document.createElement("article");
 		card.className = "garantia-card";
 
-		const cabecera = document.createElement("div");
-		cabecera.className = "garantia-card-cabecera";
+		// Línea 1: Nombre, teléfono, insignia compacta y botón pequeño Copiar respaldo
+		const linea1 = document.createElement("div");
+		linea1.className = "garantia-card-linea1";
 
-		const info = document.createElement("div");
-		info.className = "garantia-card-info";
-		const titulo = document.createElement("h3");
+		const identidad = document.createElement("div");
+		identidad.className = "garantia-identidad";
+		const titulo = document.createElement("strong");
+		titulo.className = "garantia-nombre";
 		titulo.textContent = nombre;
-		const meta = document.createElement("p");
-		meta.className = "garantia-card-meta";
-		meta.textContent = `${telefono} · Atendida: ${fechaHora}`;
-		info.append(titulo, meta);
+		const telSpan = document.createElement("span");
+		telSpan.className = "garantia-telefono";
+		telSpan.textContent = telefono;
+		identidad.append(titulo, telSpan);
 
+		const controles = document.createElement("div");
+		controles.className = "garantia-linea1-acciones";
 		const badge = document.createElement("span");
 		badge.className = `garantia-badge ${garantia.activa ? "garantia-badge-activa" : "garantia-badge-vencida"}`;
 		badge.textContent = garantia.texto;
-		cabecera.append(info, badge);
 
-		const cuerpo = document.createElement("div");
-		cuerpo.className = "garantia-card-cuerpo";
-
-		const detalles = document.createElement("div");
-		detalles.className = "garantia-card-detalles";
-		const pServicios = document.createElement("p");
-		pServicios.innerHTML = `<strong>Servicios:</strong> `;
-		pServicios.append(document.createTextNode(servicios));
-		const pDiseno = document.createElement("p");
-		pDiseno.innerHTML = `<strong>Diseño aplicado:</strong> `;
-		pDiseno.append(document.createTextNode(diseno || "Sin descripción registrada"));
-		detalles.append(pServicios, pDiseno);
-
-		if (foto) {
-			const botonFoto = document.createElement("button");
-			botonFoto.type = "button";
-			botonFoto.className = "garantia-thumb-btn";
-			botonFoto.setAttribute("aria-label", `Ampliar evidencia de ${nombre}`);
-			const thumb = document.createElement("img");
-			thumb.className = "garantia-thumb-img";
-			thumb.src = foto;
-			thumb.alt = `Evidencia de ${nombre}`;
-			botonFoto.append(thumb);
-			botonFoto.addEventListener("click", () => {
-				abrirVisorEvidencia(`${nombre} · ${fechaHora}`, foto, diseno);
-			});
-			cuerpo.append(detalles, botonFoto);
-		} else {
-			cuerpo.append(detalles);
-		}
-
-		const acciones = document.createElement("div");
-		acciones.className = "garantia-card-acciones";
 		const copiarBtn = document.createElement("button");
 		copiarBtn.type = "button";
-		copiarBtn.className = "caja-exportar";
+		copiarBtn.className = "caja-exportar garantia-copiar-btn";
 		copiarBtn.textContent = "Copiar respaldo";
 		copiarBtn.addEventListener("click", async () => {
 			const textoRespaldo = [
@@ -5178,13 +5162,200 @@ function renderizarHistorialGarantias() {
 				copiarBtn.textContent = "Error al copiar";
 			}
 		});
-		acciones.append(copiarBtn);
 
-		card.append(cabecera, cuerpo, acciones);
+		controles.append(badge, copiarBtn);
+		linea1.append(identidad, controles);
+
+		// Línea 2: Fecha/hora 12h, servicios, diseño aplicado y miniatura 40px (si existe foto)
+		const linea2 = document.createElement("div");
+		linea2.className = "garantia-card-linea2";
+
+		const detalles = document.createElement("p");
+		detalles.className = "garantia-linea2-texto";
+		detalles.textContent = `${fechaHora} · ${servicios} · Diseño: ${diseno || "Sin descripción"}`;
+		linea2.append(detalles);
+
+		if (foto) {
+			const botonFoto = document.createElement("button");
+			botonFoto.type = "button";
+			botonFoto.className = "garantia-thumb-btn";
+			botonFoto.setAttribute("aria-label", `Ampliar evidencia de ${nombre}`);
+			const thumb = document.createElement("img");
+			thumb.className = "garantia-thumb-img";
+			thumb.src = foto;
+			thumb.alt = `Evidencia de ${nombre}`;
+			botonFoto.append(thumb);
+			botonFoto.addEventListener("click", () => {
+				abrirVisorEvidencia(`${nombre} · ${fechaHora}`, foto, diseno);
+			});
+			linea2.append(botonFoto);
+		}
+
+		card.append(linea1, linea2);
 		garantiasLista.append(card);
+	}
+}
+
+function exportarEstadisticasXlsx() {
+	if (!window.XLSX) {
+		if (estadisticasExportarMensaje) {
+			estadisticasExportarMensaje.textContent = "No se pudo cargar el módulo de exportación Excel. Recarga la página.";
+			estadisticasExportarMensaje.classList.add("es-error");
+		}
+		return;
+	}
+	const XLSX = window.XLSX;
+	const ahoraMs = Date.now();
+	const mesActual = fechaLocal().slice(0, 7);
+	const hoy = fechaLocal();
+
+	const citasPendientes = citasAgenda.filter((cita) => cita.estado === "solicitada" || cita.estado === "confirmada").length;
+	const atendidas = citasAgenda
+		.filter((cita) => cita.estado === "atendida")
+		.map((cita) => {
+			const atencionMs = obtenerTimestampAtencionMs(cita);
+			const garantia = calcularEstadoGarantia(atencionMs);
+			const diasTranscurridos = atencionMs > 0
+				? Number((Math.max(0, ahoraMs - atencionMs) / (24 * 60 * 60 * 1000)).toFixed(1))
+				: "";
+			return { cita, atencionMs, garantia, diasTranscurridos };
+		})
+		.sort((a, b) => b.atencionMs - a.atencionMs);
+
+	const atendidasMes = atendidas.filter(({ cita }) =>
+		typeof cita.fecha === "string" && cita.fecha.startsWith(mesActual)
+	).length;
+	const enGarantia = atendidas.filter(({ garantia }) => garantia.activa).length;
+	const vencidas = atendidas.length - enGarantia;
+	const totalPorCobrar = clientas.reduce((acc, c) => acc + Math.max(0, Number(c.saldoPendienteUsd) || 0), 0);
+	const movimientosHoy = movimientos.filter((m) => normalizarFechaMovimiento(m.fecha) === hoy).length;
+	const referidasCount = clientas.filter((c) => c.sinTelefono === true || Boolean(c.referidaPor)).length;
+
+	const topClientas = [...clientas]
+		.map((perfil) => ({
+			nombre: typeof perfil.nombre === "string" && perfil.nombre.trim() ? perfil.nombre.trim() : "Clienta sin nombre",
+			total: Math.max(0, Number(perfil.totalVisitasHistoricas) || Number(perfil.visitas ?? perfil.sellos ?? 0)),
+			ultima: perfil.ultimaVisita && typeof perfil.ultimaVisita.toDate === "function"
+				? perfil.ultimaVisita.toDate().toLocaleDateString("es-VE")
+				: "Sin visitas"
+		}))
+		.sort((a, b) => b.total - a.total)
+		.slice(0, 5);
+
+	// Hoja 1: Resumen general
+	const filasResumen = [
+		["MayNails Studio · Resumen general de estadísticas"],
+		["Generado el", new Date().toLocaleString("es-VE", { hour12: true })],
+		[],
+		["Indicador", "Valor"],
+		["Citas pendientes (Solicitadas / Confirmadas)", citasPendientes],
+		["Por cobrar (Fiado USD)", totalPorCobrar],
+		["Clientas registradas (Club VIP)", clientas.length],
+		["Clientas nuevas por referencia", referidasCount],
+		["Movimientos registrados hoy", movimientosHoy],
+		["Citas atendidas este mes", atendidasMes],
+		["Total citas atendidas (Histórico)", atendidas.length],
+		["Garantías vigentes (≤ 3 días)", enGarantia],
+		["Garantías vencidas (> 3 días)", vencidas],
+		[],
+		["Top 5 clientas más frecuentes", "Atenciones", "Última visita"],
+		...(topClientas.length
+			? topClientas.map((c) => [c.nombre, c.total, c.ultima])
+			: [["Sin atenciones registradas", 0, "—"]])
+	];
+	const hojaResumen = XLSX.utils.aoa_to_sheet(filasResumen);
+	hojaResumen["!cols"] = [{ wch: 40 }, { wch: 20 }, { wch: 22 }];
+	hojaResumen["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 2 } }];
+	if (hojaResumen["B6"] && typeof hojaResumen["B6"].v === "number") {
+		hojaResumen["B6"].z = '"$"#,##0.00';
+	}
+
+	// Hoja 2: Historial de citas y garantías
+	const filasGarantias = [
+		["Fecha y hora de atención", "Clienta", "Teléfono", "Servicios", "Diseño aplicado", "Estado de garantía", "Detalle garantía", "Días transcurridos", "Evidencia fotográfica"],
+		...atendidas.map(({ cita, atencionMs, garantia, diasTranscurridos }) => {
+			const datos = cita.datos || {};
+			const titular = datos.titular || {};
+			return [
+				formatearFechaHoraAtencion(cita, atencionMs),
+				titular.nombre || "Clienta sin nombre",
+				titular.telefonoNormalizado || titular.telefono || "Sin teléfono",
+				Array.isArray(cita.servicios) && cita.servicios.length ? cita.servicios.join(", ") : "Servicios no especificados",
+				typeof datos.disenoAplicado === "string" && datos.disenoAplicado.trim() ? datos.disenoAplicado.trim() : "Sin descripción",
+				garantia.activa ? "Vigente (≤ 3 días)" : "Vencida (> 3 días)",
+				garantia.texto,
+				diasTranscurridos,
+				typeof datos.fotoEvidenciaBase64 === "string" && datos.fotoEvidenciaBase64 ? "Sí" : "No"
+			];
+		})
+	];
+	const hojaGarantias = XLSX.utils.aoa_to_sheet(filasGarantias);
+	hojaGarantias["!cols"] = [
+		{ wch: 24 }, { wch: 24 }, { wch: 16 }, { wch: 30 }, { wch: 38 },
+		{ wch: 20 }, { wch: 30 }, { wch: 18 }, { wch: 20 }
+	];
+	hojaGarantias["!autofilter"] = { ref: `A1:I${Math.max(1, filasGarantias.length)}` };
+
+	// Hoja 3: Desglose de servicios
+	const conteoServicios = new Map();
+	let totalServicios = 0;
+	for (const { cita } of atendidas) {
+		for (const servicio of Array.isArray(cita.servicios) ? cita.servicios : []) {
+			conteoServicios.set(servicio, (conteoServicios.get(servicio) || 0) + 1);
+			totalServicios += 1;
+		}
+	}
+	const filasServicios = [
+		["Servicio", "Cantidad atendida", "% del total"],
+		...[...conteoServicios.entries()]
+			.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+			.map(([servicio, cantidad]) => [
+				servicio,
+				cantidad,
+				totalServicios > 0 ? Number(((cantidad / totalServicios) * 100).toFixed(1)) : 0
+			]),
+		["Total servicios atendidos", totalServicios, totalServicios > 0 ? 100 : 0]
+	];
+	const hojaServicios = XLSX.utils.aoa_to_sheet(filasServicios);
+	hojaServicios["!cols"] = [{ wch: 34 }, { wch: 20 }, { wch: 16 }];
+	hojaServicios["!autofilter"] = { ref: `A1:C${Math.max(1, filasServicios.length - 1)}` };
+
+	const libro = XLSX.utils.book_new();
+	XLSX.utils.book_append_sheet(libro, hojaResumen, "Resumen general");
+	XLSX.utils.book_append_sheet(libro, hojaGarantias, "Historial y garantías");
+	XLSX.utils.book_append_sheet(libro, hojaServicios, "Servicios y métricas");
+
+	try {
+		XLSX.writeFile(libro, `maynails-estadisticas-${fechaLocal()}.xlsx`);
+		if (estadisticasExportarMensaje) {
+			estadisticasExportarMensaje.textContent = "✅ Estadísticas exportadas a Excel.";
+			estadisticasExportarMensaje.classList.remove("es-error");
+		}
+	} catch (error) {
+		console.error("No se pudo exportar las estadísticas a Excel.", error);
+		if (estadisticasExportarMensaje) {
+			estadisticasExportarMensaje.textContent = "No se pudo generar el archivo Excel. Inténtalo de nuevo.";
+			estadisticasExportarMensaje.classList.add("es-error");
+		}
 	}
 }
 
 if (garantiasBuscador) {
 	garantiasBuscador.addEventListener("input", renderizarHistorialGarantias);
+}
+
+for (const botonFiltro of garantiasFiltrosBotones) {
+	botonFiltro.addEventListener("click", () => {
+		filtroGarantiaEstado = botonFiltro.dataset.filtroGarantia || "todas";
+		for (const btn of garantiasFiltrosBotones) {
+			const activo = btn === botonFiltro;
+			btn.classList.toggle("is-active", activo);
+			btn.setAttribute("aria-pressed", String(activo));
+		}
+		renderizarHistorialGarantias();
+	});
+}
+
+if (exportarEstadisticasBtn) {
+	exportarEstadisticasBtn.addEventListener("click", exportarEstadisticasXlsx);
 }

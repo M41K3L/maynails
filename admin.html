@@ -526,6 +526,11 @@
 			</section>
 
 			<section id="panel-estadisticas" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-estadisticas" hidden>
+				<div class="estadisticas-acciones-barra">
+					<span id="estadisticas-exportar-mensaje" class="agenda-mensaje" role="status" aria-live="polite"></span>
+					<button id="exportar-estadisticas-xlsx" class="caja-exportar" type="button">Exportar estadísticas a Excel</button>
+				</div>
+
 				<!-- Bloque 1: KPIs Resumen Superior -->
 				<aside class="admin-contadores-rapidos" aria-label="Contadores rápidos de gestión">
 					<article class="admin-contador-card">
@@ -688,10 +693,15 @@
 						</div>
 						<p id="garantias-resumen" class="agenda-mensaje" role="status" aria-live="polite"></p>
 					</div>
-					<div class="garantias-buscador-wrap">
+					<div class="garantias-controles-wrap">
 						<label class="garantias-buscador-label" for="garantias-buscador">Buscar clienta por nombre o teléfono
 							<input id="garantias-buscador" type="search" placeholder="Ej. María Pérez o 0412..." autocomplete="off">
 						</label>
+						<div class="garantias-filtros" role="group" aria-label="Filtrar por estado de garantía">
+							<button type="button" class="garantia-filtro-btn is-active" data-filtro-garantia="todas" aria-pressed="true">Todas</button>
+							<button type="button" class="garantia-filtro-btn" data-filtro-garantia="vigentes" aria-pressed="false">En garantía (≤ 3 días)</button>
+							<button type="button" class="garantia-filtro-btn" data-filtro-garantia="vencidas" aria-pressed="false">Vencidas (&gt; 3 días)</button>
+						</div>
 					</div>
 					<div id="garantias-lista" class="garantias-lista"></div>
 					<p id="garantias-vacio" class="caja-vacio">Todavía no hay citas atendidas registradas.</p>
