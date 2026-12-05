@@ -678,6 +678,24 @@
 						</div>
 					</div>
 				</section>
+
+				<!-- Bloque 5: Historial de Citas y Garantías (3 días) -->
+				<section class="caja-panel" aria-labelledby="garantias-titulo">
+					<div class="caja-panel-cabecera">
+						<div>
+							<span class="tag">Respaldo y calidad</span>
+							<h2 id="garantias-titulo">Historial de Citas y Garantías (3 días)</h2>
+						</div>
+						<p id="garantias-resumen" class="agenda-mensaje" role="status" aria-live="polite"></p>
+					</div>
+					<div class="garantias-buscador-wrap">
+						<label class="garantias-buscador-label" for="garantias-buscador">Buscar clienta por nombre o teléfono
+							<input id="garantias-buscador" type="search" placeholder="Ej. María Pérez o 0412..." autocomplete="off">
+						</label>
+					</div>
+					<div id="garantias-lista" class="garantias-lista"></div>
+					<p id="garantias-vacio" class="caja-vacio">Todavía no hay citas atendidas registradas.</p>
+				</section>
 			</section>
 			<section id="panel-agenda" class="admin-tab-panel admin-agenda-panel" role="tabpanel" aria-labelledby="tab-agenda" hidden>
 				<section class="caja-panel" aria-labelledby="agenda-config-titulo">
@@ -873,5 +891,50 @@
 		</section>
 	</main>
 	<footer>© 2026 MayNails · Centro de administración</footer>
+
+	<dialog id="modal-evidencia-atencion" class="admin-modal-evidencia" aria-labelledby="evidencia-modal-titulo">
+		<form id="evidencia-atencion-form" class="admin-modal-form" method="dialog">
+			<div class="admin-modal-cabecera">
+				<div>
+					<span class="tag">Cierre de cita</span>
+					<h3 id="evidencia-modal-titulo">Confirmar cita atendida</h3>
+				</div>
+				<button id="evidencia-modal-cerrar" class="admin-modal-cerrar" type="button" aria-label="Cerrar ventana">×</button>
+			</div>
+			<p id="evidencia-cita-resumen" class="admin-modal-subtitulo"></p>
+			<label class="admin-modal-campo" for="evidencia-diseno-input">Descripción del diseño aplicado (opcional)
+				<input id="evidencia-diseno-input" name="disenoAplicado" type="text" maxlength="240" placeholder="Ej. Softgel almendrada nude con francesa blanca y 2 cristales">
+			</label>
+			<label class="admin-modal-campo" for="evidencia-foto-input">Foto de evidencia del trabajo terminado (opcional)
+				<input id="evidencia-foto-input" name="fotoEvidencia" type="file" accept="image/*" capture="environment">
+			</label>
+			<div id="evidencia-preview-wrap" class="evidencia-preview-wrap" hidden>
+				<img id="evidencia-preview-img" class="evidencia-preview-img" alt="Vista previa de la evidencia">
+				<div class="evidencia-preview-meta">
+					<span id="evidencia-preview-info"></span>
+					<button id="evidencia-quitar-foto" class="caja-exportar" type="button">Quitar foto</button>
+				</div>
+			</div>
+			<p id="evidencia-modal-mensaje" class="agenda-mensaje" role="status" aria-live="polite"></p>
+			<div class="admin-modal-acciones">
+				<button id="evidencia-cancelar" class="caja-exportar" type="button">Cancelar</button>
+				<button id="evidencia-confirmar" class="caja-exportar agenda-atendida-rapida" type="submit">Confirmar y guardar</button>
+			</div>
+		</form>
+	</dialog>
+
+	<dialog id="modal-visor-evidencia" class="admin-modal-visor" aria-labelledby="visor-evidencia-titulo">
+		<div class="admin-modal-visor-contenido">
+			<div class="admin-modal-cabecera">
+				<div>
+					<span class="tag">Evidencia de atención</span>
+					<h3 id="visor-evidencia-titulo">Detalle del trabajo</h3>
+				</div>
+				<button id="visor-evidencia-cerrar" class="admin-modal-cerrar" type="button" aria-label="Cerrar visor">×</button>
+			</div>
+			<img id="visor-evidencia-img" class="garantia-visor-img" alt="Foto de evidencia del trabajo terminado">
+			<p id="visor-evidencia-diseno" class="garantia-visor-diseno"></p>
+		</div>
+	</dialog>
 </body>
 </html>

@@ -5,8 +5,11 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const WHATSAPP_NUMBER = "584242079359";
 const TOTAL_SELLOS = 4;
-const MAX_INTENTOS_PIN = 3;
-const BLOQUEO_PIN_MS = 15 * 60 * 1000;
+const INTENTOS_NIVEL_1 = 3;
+const BLOQUEO_NIVEL_1_MS = 60 * 1000;
+const INTENTOS_NIVEL_2 = 6;
+const BLOQUEO_NIVEL_2_MS = 15 * 60 * 1000;
+const TEXTO_BOTON_CONSULTA = "Consultar mi tarjeta";
 const TEMAS_TARJETA = ["rose-quartz", "champagne-silk", "soft-lavender", "peach-glow", "pearl-nude"];
 
 const consultaForm = document.getElementById("consulta-form");
@@ -85,17 +88,47 @@ function claveIntentos(telefono) {
 function leerIntentos(telefono) {
 	try {
 		const guardados = localStorage.getItem(claveIntentos(telefono));
-		if (!guardados) return { count: 0, lockedUntil: 0 };
-		const intentos = JSON.parse(guardados);
-		if (!Number.isInteger(intentos.count) || !Number.isFinite(intentos.lockedUntil)) {
+		if (!guardados) return { intentos: 0, bloqueadoHasta: 0 };
+		const datos = JSON.parse(guardados);
+		const intentos = Number.isInteger(datos.intentos) ? datos.intentos : datos.count;
+		const bloqueadoHasta = Number.isFinite(datos.bloqueadoHasta) ? datos.bloqueadoHasta : datos.lockedUntil;
+		if (!Number.isInteger(intentos) || intentos < 0 || !Number.isFinite(bloqueadoHasta)) {
 			localStorage.removeItem(claveIntentos(telefono));
-			return { count: 0, lockedUntil: 0 };
+			return { intentos: 0, bloqueadoHasta: 0 };
 		}
-		return intentos;
+		return { intentos, bloqueadoHasta };
 	} catch (error) {
 		console.error("No se pudo consultar el bloqueo de intentos del navegador.", error);
 		throw new Error("No se pudo verificar el bloqueo de seguridad. Habilita el almacenamiento del navegador e inténtalo de nuevo.");
 	}
+}
+
+function guardarIntentos(telefono, estado) {
+	try {
+		localStorage.setItem(claveIntentos(telefono), JSON.stringify(estado));
+	} catch (error) {
+		console.error("No se pudo guardar el bloqueo de intentos.", error);
+		throw new Error("No se pudo guardar el control de intentos. Habilita el almacenamiento del navegador.");
+	}
+}
+
+function mensajeBloqueo(intentos, segundosRestantes) {
+	if (intentos >= INTENTOS_NIVEL_2) {
+		const minutos = Math.floor(segundosRestantes / 60);
+		const segundos = String(segundosRestantes % 60).padStart(2, "0");
+		return `Por protección de tu tarjeta VIP, pausamos las consultas por ${minutos} min ${segundos}s tras varios intentos sin coincidencia. Si no recuerdas tu PIN, contáctanos por WhatsApp y te ayudamos.`;
+	}
+	return `No pudimos validar tus datos. Por tu seguridad, espera ${segundosRestantes}s antes de intentarlo de nuevo (verifica tu número y PIN de 4 dígitos).`;
+}
+
+function actualizarBotonConsulta(bloqueado = false) {
+	if (consultaEnCurso) {
+		consultaBoton.disabled = true;
+		consultaBoton.textContent = "Consultando...";
+		return;
+	}
+	consultaBoton.textContent = TEXTO_BOTON_CONSULTA;
+	consultaBoton.disabled = bloqueado;
 }
 
 function actualizarBloqueoConsulta() {
@@ -105,79 +138,80 @@ function actualizarBloqueoConsulta() {
 	}
 	const telefono = normalizarTelefonoVE(telefonoConsulta.value);
 	if (!telefonoValido(telefono)) {
-		consultaBoton.disabled = consultaEnCurso;
+		actualizarBotonConsulta(false);
 		return;
 	}
 
-	let intentos;
+	let estado;
 	try {
-		intentos = leerIntentos(telefono);
+		estado = leerIntentos(telefono);
 	} catch (error) {
-		consultaBoton.disabled = true;
+		actualizarBotonConsulta(true);
 		establecerMensaje(consultaMensaje, error.message, true);
 		return;
 	}
 
 	const mostrarEspera = () => {
-		const restante = intentos.lockedUntil - Date.now();
+		const restante = estado.bloqueadoHasta - Date.now();
 		if (restante <= 0) {
 			try {
-				localStorage.removeItem(claveIntentos(telefono));
+				if (estado.intentos >= INTENTOS_NIVEL_2) {
+					localStorage.removeItem(claveIntentos(telefono));
+				} else {
+					guardarIntentos(telefono, { intentos: estado.intentos, bloqueadoHasta: 0 });
+				}
 			} catch (error) {
 				console.error("No se pudo limpiar el bloqueo vencido.", error);
 				establecerMensaje(consultaMensaje, "No se pudo restablecer el bloqueo. Revisa el almacenamiento del navegador.", true);
-				consultaBoton.disabled = true;
+				actualizarBotonConsulta(true);
 				return;
 			}
 			window.clearInterval(bloqueoTimer);
 			bloqueoTimer = null;
-			consultaBoton.disabled = consultaEnCurso;
+			actualizarBotonConsulta(false);
 			establecerMensaje(consultaMensaje, "Ya puedes intentar consultar tu tarjeta.");
 			return;
 		}
-		const segundos = Math.ceil(restante / 1000);
-		const minutosTexto = String(Math.floor(segundos / 60)).padStart(2, "0");
-		const segundosTexto = String(segundos % 60).padStart(2, "0");
-		consultaBoton.disabled = true;
-		establecerMensaje(consultaMensaje, `Demasiados intentos. Podrás volver a consultar en ${minutosTexto}:${segundosTexto}.`, true);
+		const segundosRestantes = Math.ceil(restante / 1000);
+		actualizarBotonConsulta(true);
+		establecerMensaje(consultaMensaje, mensajeBloqueo(estado.intentos, segundosRestantes), true);
 	};
 
-	if (intentos.lockedUntil > Date.now()) {
+	if (estado.bloqueadoHasta > Date.now()) {
 		mostrarEspera();
 		bloqueoTimer = window.setInterval(mostrarEspera, 1000);
 	} else {
-		consultaBoton.disabled = consultaEnCurso;
+		actualizarBotonConsulta(false);
 	}
 }
 
 function registrarIntentoFallido(telefono) {
 	const anterior = leerIntentos(telefono);
-	const count = anterior.lockedUntil > Date.now() ? MAX_INTENTOS_PIN : anterior.count + 1;
-	const estado = {
-		count,
-		lockedUntil: count >= MAX_INTENTOS_PIN ? Date.now() + BLOQUEO_PIN_MS : 0
-	};
-	try {
-		localStorage.setItem(claveIntentos(telefono), JSON.stringify(estado));
-	} catch (error) {
-		console.error("No se pudo guardar el bloqueo de intentos.", error);
-		throw new Error("No se pudo guardar el control de intentos. Habilita el almacenamiento del navegador.");
+	const intentos = anterior.intentos + 1;
+	let bloqueadoHasta = 0;
+	if (intentos >= INTENTOS_NIVEL_2) {
+		bloqueadoHasta = Date.now() + BLOQUEO_NIVEL_2_MS;
+	} else if (intentos === INTENTOS_NIVEL_1) {
+		bloqueadoHasta = Date.now() + BLOQUEO_NIVEL_1_MS;
 	}
+	const estado = { intentos, bloqueadoHasta };
+	guardarIntentos(telefono, estado);
 	actualizarBloqueoConsulta();
-	if (estado.lockedUntil) {
+	if (estado.bloqueadoHasta > Date.now()) {
 		return;
 	}
-	const restantes = MAX_INTENTOS_PIN - count;
+	const proximoUmbral = intentos < INTENTOS_NIVEL_1 ? INTENTOS_NIVEL_1 : INTENTOS_NIVEL_2;
+	const restantes = proximoUmbral - intentos;
 	establecerMensaje(
 		consultaMensaje,
-		`El teléfono o el PIN son incorrectos. Te quedan ${restantes} ${restantes === 1 ? "intento" : "intentos"}.`,
+		`No pudimos validar tus datos. Verifica tu número y PIN de 4 dígitos (te ${restantes === 1 ? "queda 1 intento" : `quedan ${restantes} intentos`} antes de la pausa de seguridad).`,
 		true
 	);
 }
 
 function reiniciarIntentos(telefono) {
 	try {
-		localStorage.removeItem(claveIntentos(telefono));
+		guardarIntentos(telefono, { intentos: 0, bloqueadoHasta: 0 });
 	} catch (error) {
 		console.error("No se pudo reiniciar el contador de intentos.", error);
 		throw new Error("La tarjeta se encontró, pero no se pudo reiniciar el control de intentos. Revisa el almacenamiento del navegador.");
@@ -342,21 +376,24 @@ qrPersonalToggle.addEventListener("click", () => {
 async function consultarClienta(telefono, pin) {
 	const digitosTelefono = telefono.slice(1);
 	let errorPermiso = null;
+	let documentoInexistente = false;
 	for (const id of [`${digitosTelefono}_${pin}`, `${telefono}_${pin}`]) {
 		try {
 			const resultado = await getDoc(doc(db, "fidelidad", id));
-			if (resultado.exists() &&
-				normalizarTelefonoVE(resultado.data().telefonoNormalizado || resultado.data().telefono) === telefono &&
+			if (!resultado.exists()) {
+				documentoInexistente = true;
+				continue;
+			}
+			if (normalizarTelefonoVE(resultado.data().telefonoNormalizado || resultado.data().telefono) === telefono &&
 				resultado.data().pin === pin) {
-				const clienta = datosDeTarjeta(resultado);
-				renderizarTarjeta(clienta);
-				return clienta;
+				return datosDeTarjeta(resultado);
 			}
 		} catch (error) {
 			if (error.code !== "permission-denied") throw error;
 			errorPermiso = error;
 		}
 	}
+	if (documentoInexistente) return null;
 	if (errorPermiso) throw errorPermiso;
 	return null;
 }
@@ -375,25 +412,18 @@ consultaForm.addEventListener("submit", async (evento) => {
 	actualizarBloqueoConsulta();
 	if (consultaBoton.disabled) return;
 	consultaEnCurso = true;
-	consultaBoton.disabled = true;
+	actualizarBotonConsulta(true);
 	establecerMensaje(consultaMensaje, "Buscando tu tarjeta…");
 	try {
 		const clienta = await consultarClienta(telefono, pin);
 		if (!clienta) {
+			ocultarTarjeta();
 			registrarIntentoFallido(telefono);
 			return;
 		}
 		reiniciarIntentos(telefono);
 		renderizarTarjeta(clienta);
 	} catch (error) {
-		if (error.code === "permission-denied") {
-			try {
-				registrarIntentoFallido(telefono);
-			} catch (errorIntentos) {
-				establecerMensaje(consultaMensaje, errorIntentos.message, true);
-			}
-			return;
-		}
 		console.error("No se pudo consultar la tarjeta de fidelidad.", error);
 		ocultarTarjeta();
 		establecerMensaje(consultaMensaje, error.message || "No se pudo consultar la tarjeta. Inténtalo de nuevo más tarde.", true);

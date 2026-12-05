@@ -143,6 +143,29 @@ const tabEstadisticas = document.getElementById("tab-estadisticas");
 const tabClub = document.getElementById("tab-club");
 const tabAgenda = document.getElementById("tab-agenda");
 
+const garantiasBuscador = document.getElementById("garantias-buscador");
+const garantiasLista = document.getElementById("garantias-lista");
+const garantiasVacio = document.getElementById("garantias-vacio");
+const garantiasResumen = document.getElementById("garantias-resumen");
+const modalEvidenciaAtencion = document.getElementById("modal-evidencia-atencion");
+const evidenciaAtencionForm = document.getElementById("evidencia-atencion-form");
+const evidenciaCitaResumen = document.getElementById("evidencia-cita-resumen");
+const evidenciaDisenoInput = document.getElementById("evidencia-diseno-input");
+const evidenciaFotoInput = document.getElementById("evidencia-foto-input");
+const evidenciaPreviewWrap = document.getElementById("evidencia-preview-wrap");
+const evidenciaPreviewImg = document.getElementById("evidencia-preview-img");
+const evidenciaPreviewInfo = document.getElementById("evidencia-preview-info");
+const evidenciaQuitarFoto = document.getElementById("evidencia-quitar-foto");
+const evidenciaModalMensaje = document.getElementById("evidencia-modal-mensaje");
+const evidenciaCancelar = document.getElementById("evidencia-cancelar");
+const evidenciaModalCerrar = document.getElementById("evidencia-modal-cerrar");
+const evidenciaConfirmar = document.getElementById("evidencia-confirmar");
+const modalVisorEvidencia = document.getElementById("modal-visor-evidencia");
+const visorEvidenciaTitulo = document.getElementById("visor-evidencia-titulo");
+const visorEvidenciaImg = document.getElementById("visor-evidencia-img");
+const visorEvidenciaDiseno = document.getElementById("visor-evidencia-diseno");
+const visorEvidenciaCerrar = document.getElementById("visor-evidencia-cerrar");
+
 const subtabInventarioRegistro = document.getElementById("subtab-inventario-registro");
 const subtabInventarioStock = document.getElementById("subtab-inventario-stock");
 const subpanelInventarioRegistro = document.getElementById("subpanel-inventario-registro");
@@ -3649,6 +3672,10 @@ function crearFilaCita(cita) {
 		guardar.disabled = estado.value === cita.estado;
 	});
 	guardar.addEventListener("click", async () => {
+		if (estado.value === "atendida") {
+			abrirModalEvidenciaCita(cita);
+			return;
+		}
 		guardar.disabled = true;
 		mensajeCitaPersistente = "";
 		try {
@@ -3673,30 +3700,8 @@ function crearFilaCita(cita) {
 		atendida.type = "button";
 		atendida.className = "caja-exportar agenda-atendida-rapida";
 		atendida.textContent = "✓ Atendida";
-		atendida.addEventListener("click", async () => {
-			atendida.disabled = true;
-			atendida.textContent = "Guardando…";
-			mensajeCitaPersistente = "";
-			citasAdminMensaje.textContent = "Marcando la cita como atendida y registrando la visita…";
-			citasAdminMensaje.classList.remove("es-error");
-			try {
-				await cambiarEstadoCita(cita, "atendida");
-				mensajeCitaPersistente = "✅ Cita marcada como atendida y visita registrada en fidelidad.";
-				citasAdminMensaje.textContent = mensajeCitaPersistente;
-			} catch (error) {
-				console.error("No se pudo marcar la cita como atendida.", error);
-				if (pedirReconectarFirestore(error)) {
-					citasAdminMensaje.textContent = "Firestore pausó la conexión. Recarga el panel para verificar la cita antes de marcarla otra vez.";
-					citasAdminMensaje.classList.add("es-error");
-					atendida.disabled = false;
-					atendida.textContent = "✓ Atendida";
-					return;
-				}
-				citasAdminMensaje.textContent = error.message || "No se pudo marcar la cita como atendida.";
-				citasAdminMensaje.classList.add("es-error");
-				atendida.disabled = false;
-				atendida.textContent = "✓ Atendida";
-			}
+		atendida.addEventListener("click", () => {
+			abrirModalEvidenciaCita(cita);
 		});
 		accionCelda.append(atendida);
 	}
@@ -3817,7 +3822,7 @@ function incrementarHistorial(datos, titular, referidaPor = "") {
 	};
 }
 
-async function cambiarEstadoCita(cita, nuevoEstado) {
+async function cambiarEstadoCita(cita, nuevoEstado, evidencia = null) {
 	if (!esAdministradora()) throw new Error("Inicia sesión con una cuenta autorizada.");
 	const citaRef = doc(db, "citas", cita.id);
 	const datosCitaRef = doc(db, "citas_datos", cita.id);
@@ -3943,6 +3948,10 @@ async function cambiarEstadoCita(cita, nuevoEstado) {
 					: {}),
 				referidosCiclo: Math.min(2, referidosCiclo + referidasNuevas)
 			}, { merge: true });
+			transaccion.set(datosCitaRef, {
+				disenoAplicado: typeof evidencia?.disenoAplicado === "string" ? evidencia.disenoAplicado.trim() : "",
+				fotoEvidenciaBase64: typeof evidencia?.fotoEvidenciaBase64 === "string" ? evidencia.fotoEvidenciaBase64 : ""
+			}, { merge: true });
 			transaccion.update(citaRef, { estado: nuevoEstado, atendidaEn: serverTimestamp(), actualizadaEn: serverTimestamp() });
 		} else if (nuevoEstado === "cancelada") {
 			for (let indice = 0; indice < ocupacionRefs.length; indice += 1) {
@@ -3988,6 +3997,7 @@ function escucharCitas(usuario) {
 			if (!usuarioActual || usuarioActual.uid !== usuario.uid) return;
 			citasAgenda = cargadas;
 			renderizarCitas();
+			renderizarHistorialGarantias();
 			citasAdminMensaje.textContent = mensajeCitaPersistente;
 			await cargarEstadisticasAgenda(citasAgenda);
 		} catch (error) {
@@ -4734,6 +4744,8 @@ onAuthStateChanged(auth, (user) => {
 		tabla.replaceChildren();
 		agendaCitasLista.replaceChildren();
 		agendaCitasVacio.hidden = false;
+		if (garantiasLista) garantiasLista.replaceChildren();
+		if (garantiasVacio) garantiasVacio.hidden = false;
 		historialVacio.hidden = false;
 		clientaClubActual = null;
 		clubTarjeta.hidden = true;
@@ -4784,4 +4796,395 @@ if ("serviceWorker" in navigator) {
 				console.error("No se pudo registrar el Service Worker de MayNails.", error);
 			});
 	});
+}
+
+const GARANTIA_MS = 72 * 60 * 60 * 1000;
+let citaEvidenciaActual = null;
+let fotoEvidenciaComprimida = "";
+let guardandoEvidenciaCita = false;
+
+function comprimirImagenEvidencia(archivo) {
+	return new Promise((resolve, reject) => {
+		if (!archivo || !archivo.type.startsWith("image/")) {
+			reject(new Error("Selecciona un archivo de imagen válido."));
+			return;
+		}
+		const url = URL.createObjectURL(archivo);
+		const imagen = new Image();
+		imagen.onload = () => {
+			try {
+				const maxAncho = 600;
+				let ancho = imagen.naturalWidth || imagen.width;
+				let alto = imagen.naturalHeight || imagen.height;
+				if (!ancho || !alto) {
+					reject(new Error("No se pudieron leer las dimensiones de la imagen."));
+					return;
+				}
+				if (ancho > maxAncho) {
+					alto = Math.max(1, Math.round((alto * maxAncho) / ancho));
+					ancho = maxAncho;
+				}
+				const canvas = document.createElement("canvas");
+				canvas.width = ancho;
+				canvas.height = alto;
+				const contexto = canvas.getContext("2d");
+				if (!contexto) {
+					reject(new Error("No se pudo inicializar el lienzo para comprimir la imagen."));
+					return;
+				}
+				contexto.drawImage(imagen, 0, 0, ancho, alto);
+				let dataUrl = canvas.toDataURL("image/webp", 0.7);
+				if (!dataUrl.startsWith("data:image/webp")) {
+					dataUrl = canvas.toDataURL("image/jpeg", 0.7);
+				}
+				resolve(dataUrl);
+			} catch (error) {
+				reject(error);
+			} finally {
+				URL.revokeObjectURL(url);
+			}
+		};
+		imagen.onerror = () => {
+			URL.revokeObjectURL(url);
+			reject(new Error("No se pudo cargar la imagen seleccionada."));
+		};
+		imagen.src = url;
+	});
+}
+
+function limpiarPreviewEvidencia() {
+	fotoEvidenciaComprimida = "";
+	if (evidenciaFotoInput) evidenciaFotoInput.value = "";
+	if (evidenciaPreviewImg) evidenciaPreviewImg.removeAttribute("src");
+	if (evidenciaPreviewInfo) evidenciaPreviewInfo.textContent = "";
+	if (evidenciaPreviewWrap) evidenciaPreviewWrap.hidden = true;
+}
+
+function cerrarModalEvidencia() {
+	if (guardandoEvidenciaCita) return;
+	citaEvidenciaActual = null;
+	limpiarPreviewEvidencia();
+	if (evidenciaDisenoInput) evidenciaDisenoInput.value = "";
+	if (evidenciaModalMensaje) {
+		evidenciaModalMensaje.textContent = "";
+		evidenciaModalMensaje.classList.remove("es-error");
+	}
+	if (modalEvidenciaAtencion?.open) modalEvidenciaAtencion.close();
+}
+
+function abrirModalEvidenciaCita(cita) {
+	if (!modalEvidenciaAtencion) return;
+	citaEvidenciaActual = cita;
+	limpiarPreviewEvidencia();
+	const titular = cita.datos?.titular || {};
+	const nombre = titular.nombre || "Clienta";
+	const servicios = Array.isArray(cita.servicios) && cita.servicios.length ? cita.servicios.join(", ") : "Servicios por confirmar";
+	const horaRango = cita.horaFin ? `${cita.hora} – ${cita.horaFin}` : (cita.hora || "");
+	evidenciaCitaResumen.textContent = `${nombre} · ${fechaLegible(cita.fecha)} (${horaRango}) · ${servicios}`;
+	evidenciaDisenoInput.value = typeof cita.datos?.disenoAplicado === "string" ? cita.datos.disenoAplicado : "";
+	evidenciaModalMensaje.textContent = "";
+	evidenciaModalMensaje.classList.remove("es-error");
+	evidenciaConfirmar.disabled = false;
+	evidenciaConfirmar.textContent = "Confirmar y guardar";
+	modalEvidenciaAtencion.showModal();
+	evidenciaDisenoInput.focus();
+}
+
+if (evidenciaFotoInput) {
+	evidenciaFotoInput.addEventListener("change", async () => {
+		const archivo = evidenciaFotoInput.files?.[0];
+		if (!archivo) {
+			limpiarPreviewEvidencia();
+			return;
+		}
+		evidenciaModalMensaje.textContent = "Comprimiendo imagen…";
+		evidenciaModalMensaje.classList.remove("es-error");
+		try {
+			const base64 = await comprimirImagenEvidencia(archivo);
+			fotoEvidenciaComprimida = base64;
+			evidenciaPreviewImg.src = base64;
+			const tamanoKb = Math.round((base64.length * 3) / 4 / 1024);
+			evidenciaPreviewInfo.textContent = `Lista (~${tamanoKb} KB)`;
+			evidenciaPreviewWrap.hidden = false;
+			evidenciaModalMensaje.textContent = "";
+		} catch (error) {
+			console.error("Error al comprimir foto de evidencia.", error);
+			limpiarPreviewEvidencia();
+			evidenciaModalMensaje.textContent = error.message || "No se pudo procesar la imagen.";
+			evidenciaModalMensaje.classList.add("es-error");
+		}
+	});
+}
+
+if (evidenciaQuitarFoto) {
+	evidenciaQuitarFoto.addEventListener("click", () => {
+		limpiarPreviewEvidencia();
+		evidenciaModalMensaje.textContent = "";
+	});
+}
+
+if (evidenciaCancelar) {
+	evidenciaCancelar.addEventListener("click", cerrarModalEvidencia);
+}
+
+if (evidenciaModalCerrar) {
+	evidenciaModalCerrar.addEventListener("click", cerrarModalEvidencia);
+}
+
+if (modalEvidenciaAtencion) {
+	modalEvidenciaAtencion.addEventListener("click", (evento) => {
+		if (evento.target === modalEvidenciaAtencion) cerrarModalEvidencia();
+	});
+}
+
+if (evidenciaAtencionForm) {
+	evidenciaAtencionForm.addEventListener("submit", async (evento) => {
+		evento.preventDefault();
+		if (guardandoEvidenciaCita || !citaEvidenciaActual) return;
+		guardandoEvidenciaCita = true;
+		evidenciaConfirmar.disabled = true;
+		evidenciaConfirmar.textContent = "Guardando…";
+		evidenciaModalMensaje.textContent = "Registrando atención y evidencia…";
+		evidenciaModalMensaje.classList.remove("es-error");
+		mensajeCitaPersistente = "";
+		try {
+			await cambiarEstadoCita(citaEvidenciaActual, "atendida", {
+				disenoAplicado: evidenciaDisenoInput.value,
+				fotoEvidenciaBase64: fotoEvidenciaComprimida
+			});
+			mensajeCitaPersistente = "✅ Cita marcada como atendida, visita registrada y respaldo guardado.";
+			citasAdminMensaje.textContent = mensajeCitaPersistente;
+			citasAdminMensaje.classList.remove("es-error");
+			guardandoEvidenciaCita = false;
+			cerrarModalEvidencia();
+		} catch (error) {
+			console.error("No se pudo confirmar la cita atendida.", error);
+			guardandoEvidenciaCita = false;
+			evidenciaConfirmar.disabled = false;
+			evidenciaConfirmar.textContent = "Confirmar y guardar";
+			if (pedirReconectarFirestore(error)) {
+				evidenciaModalMensaje.textContent = "Firestore pausó la conexión. Recarga el panel para verificar la cita antes de reintentar.";
+				evidenciaModalMensaje.classList.add("es-error");
+				return;
+			}
+			evidenciaModalMensaje.textContent = error.message || "No se pudo guardar la atención.";
+			evidenciaModalMensaje.classList.add("es-error");
+		}
+	});
+}
+
+function obtenerTimestampAtencionMs(cita) {
+	const atendidaMs = timestampMs(cita.atendidaEn);
+	if (atendidaMs > 0) return atendidaMs;
+	if (typeof cita.fecha === "string" && /^\d{4}-\d{2}-\d{2}$/.test(cita.fecha)) {
+		const horaRef = typeof cita.horaFin === "string" && /^\d{2}:\d{2}$/.test(cita.horaFin)
+			? cita.horaFin
+			: (typeof cita.hora === "string" && /^\d{2}:\d{2}$/.test(cita.hora) ? cita.hora : "18:00");
+		const parsed = new Date(`${cita.fecha}T${horaRef}:00`).getTime();
+		if (Number.isFinite(parsed)) return parsed;
+	}
+	return timestampMs(cita.actualizadaEn) || timestampMs(cita.creadaEn) || 0;
+}
+
+function formatearFechaHoraAtencion(cita, atencionMs) {
+	if (atencionMs > 0) {
+		return new Date(atencionMs).toLocaleString("es-VE", {
+			day: "2-digit",
+			month: "short",
+			year: "numeric",
+			hour: "2-digit",
+			minute: "2-digit"
+		});
+	}
+	const horaRango = cita.horaFin ? `${cita.hora} – ${cita.horaFin}` : (cita.hora || "");
+	return `${fechaLegible(cita.fecha)} ${horaRango}`.trim();
+}
+
+function calcularEstadoGarantia(atencionMs) {
+	if (!atencionMs) {
+		return { activa: false, texto: "Garantía vencida (fecha sin registro)" };
+	}
+	const transcurridoMs = Math.max(0, Date.now() - atencionMs);
+	if (transcurridoMs <= GARANTIA_MS) {
+		const restanteMs = GARANTIA_MS - transcurridoMs;
+		const dias = Math.floor(restanteMs / (24 * 60 * 60 * 1000));
+		const horasTotales = Math.max(1, Math.ceil(restanteMs / (60 * 60 * 1000)));
+		const horasParciales = Math.floor((restanteMs % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
+		const detalle = dias >= 1
+			? `${dias} ${dias === 1 ? "día" : "días"}${horasParciales > 0 ? ` y ${horasParciales} h` : ""}`
+			: `${horasTotales} ${horasTotales === 1 ? "hora" : "horas"}`;
+		return { activa: true, texto: `En garantía (quedan ${detalle})` };
+	}
+	const diasVencida = Math.max(1, Math.ceil((transcurridoMs - GARANTIA_MS) / (24 * 60 * 60 * 1000)));
+	return {
+		activa: false,
+		texto: `Garantía vencida (hace ${diasVencida} ${diasVencida === 1 ? "día" : "días"})`
+	};
+}
+
+function abrirVisorEvidencia(titulo, fotoSrc, diseno) {
+	if (!modalVisorEvidencia || !fotoSrc) return;
+	visorEvidenciaTitulo.textContent = titulo;
+	visorEvidenciaImg.src = fotoSrc;
+	visorEvidenciaDiseno.textContent = diseno ? `Diseño aplicado: ${diseno}` : "Sin descripción de diseño registrada.";
+	modalVisorEvidencia.showModal();
+}
+
+if (visorEvidenciaCerrar) {
+	visorEvidenciaCerrar.addEventListener("click", () => modalVisorEvidencia.close());
+}
+
+if (modalVisorEvidencia) {
+	modalVisorEvidencia.addEventListener("click", (evento) => {
+		if (evento.target === modalVisorEvidencia) modalVisorEvidencia.close();
+	});
+}
+
+async function copiarTextoPortapapeles(texto) {
+	if (navigator.clipboard?.writeText) {
+		await navigator.clipboard.writeText(texto);
+		return;
+	}
+	const area = document.createElement("textarea");
+	area.value = texto;
+	area.style.position = "fixed";
+	area.style.opacity = "0";
+	document.body.append(area);
+	area.select();
+	document.execCommand("copy");
+	area.remove();
+}
+
+function renderizarHistorialGarantias() {
+	if (!garantiasLista || !garantiasVacio) return;
+	const filtro = (garantiasBuscador?.value || "").trim().toLocaleLowerCase("es");
+	const filtroDigitos = filtro.replace(/\D/g, "");
+	const atendidas = citasAgenda
+		.filter((cita) => cita.estado === "atendida")
+		.map((cita) => ({ cita, atencionMs: obtenerTimestampAtencionMs(cita) }))
+		.sort((a, b) => b.atencionMs - a.atencionMs);
+
+	const filtradas = atendidas.filter(({ cita }) => {
+		if (!filtro) return true;
+		const titular = cita.datos?.titular || {};
+		const nombre = (titular.nombre || "").toLocaleLowerCase("es");
+		const telefono = String(titular.telefonoNormalizado || titular.telefono || "").toLocaleLowerCase("es");
+		const telefonoDigitos = telefono.replace(/\D/g, "");
+		return nombre.includes(filtro) ||
+			telefono.includes(filtro) ||
+			(filtroDigitos.length >= 2 && telefonoDigitos.includes(filtroDigitos));
+	});
+
+	garantiasLista.replaceChildren();
+	if (garantiasResumen) {
+		const enGarantia = atendidas.filter(({ atencionMs }) => calcularEstadoGarantia(atencionMs).activa).length;
+		garantiasResumen.textContent = `${atendidas.length} ${atendidas.length === 1 ? "cita atendida" : "citas atendidas"} · ${enGarantia} en garantía vigente`;
+	}
+
+	if (!filtradas.length) {
+		garantiasVacio.textContent = atendidas.length
+			? "No hay citas atendidas que coincidan con tu búsqueda."
+			: "Todavía no hay citas atendidas registradas.";
+		garantiasVacio.hidden = false;
+		return;
+	}
+	garantiasVacio.hidden = true;
+
+	for (const { cita, atencionMs } of filtradas) {
+		const datos = cita.datos || {};
+		const titular = datos.titular || {};
+		const nombre = titular.nombre || "Clienta sin nombre";
+		const telefono = titular.telefonoNormalizado || titular.telefono || "Sin teléfono";
+		const servicios = Array.isArray(cita.servicios) && cita.servicios.length ? cita.servicios.join(", ") : "Servicios no especificados";
+		const diseno = typeof datos.disenoAplicado === "string" ? datos.disenoAplicado.trim() : "";
+		const foto = typeof datos.fotoEvidenciaBase64 === "string" ? datos.fotoEvidenciaBase64 : "";
+		const fechaHora = formatearFechaHoraAtencion(cita, atencionMs);
+		const garantia = calcularEstadoGarantia(atencionMs);
+
+		const card = document.createElement("article");
+		card.className = "garantia-card";
+
+		const cabecera = document.createElement("div");
+		cabecera.className = "garantia-card-cabecera";
+
+		const info = document.createElement("div");
+		info.className = "garantia-card-info";
+		const titulo = document.createElement("h3");
+		titulo.textContent = nombre;
+		const meta = document.createElement("p");
+		meta.className = "garantia-card-meta";
+		meta.textContent = `${telefono} · Atendida: ${fechaHora}`;
+		info.append(titulo, meta);
+
+		const badge = document.createElement("span");
+		badge.className = `garantia-badge ${garantia.activa ? "garantia-badge-activa" : "garantia-badge-vencida"}`;
+		badge.textContent = garantia.texto;
+		cabecera.append(info, badge);
+
+		const cuerpo = document.createElement("div");
+		cuerpo.className = "garantia-card-cuerpo";
+
+		const detalles = document.createElement("div");
+		detalles.className = "garantia-card-detalles";
+		const pServicios = document.createElement("p");
+		pServicios.innerHTML = `<strong>Servicios:</strong> `;
+		pServicios.append(document.createTextNode(servicios));
+		const pDiseno = document.createElement("p");
+		pDiseno.innerHTML = `<strong>Diseño aplicado:</strong> `;
+		pDiseno.append(document.createTextNode(diseno || "Sin descripción registrada"));
+		detalles.append(pServicios, pDiseno);
+
+		if (foto) {
+			const botonFoto = document.createElement("button");
+			botonFoto.type = "button";
+			botonFoto.className = "garantia-thumb-btn";
+			botonFoto.setAttribute("aria-label", `Ampliar evidencia de ${nombre}`);
+			const thumb = document.createElement("img");
+			thumb.className = "garantia-thumb-img";
+			thumb.src = foto;
+			thumb.alt = `Evidencia de ${nombre}`;
+			botonFoto.append(thumb);
+			botonFoto.addEventListener("click", () => {
+				abrirVisorEvidencia(`${nombre} · ${fechaHora}`, foto, diseno);
+			});
+			cuerpo.append(detalles, botonFoto);
+		} else {
+			cuerpo.append(detalles);
+		}
+
+		const acciones = document.createElement("div");
+		acciones.className = "garantia-card-acciones";
+		const copiarBtn = document.createElement("button");
+		copiarBtn.type = "button";
+		copiarBtn.className = "caja-exportar";
+		copiarBtn.textContent = "Copiar respaldo";
+		copiarBtn.addEventListener("click", async () => {
+			const textoRespaldo = [
+				"✨ Respaldo de Atención · MayNails Studio",
+				`Clienta: ${nombre} (${telefono})`,
+				`Fecha y hora de atención: ${fechaHora}`,
+				`Servicios: ${servicios}`,
+				`Diseño registrado: ${diseno || "Sin descripción registrada"}`,
+				`Estado de garantía (3 días): ${garantia.texto}`
+			].join("\n");
+			try {
+				await copiarTextoPortapapeles(textoRespaldo);
+				copiarBtn.textContent = "¡Copiado!";
+				window.setTimeout(() => {
+					copiarBtn.textContent = "Copiar respaldo";
+				}, 2000);
+			} catch (error) {
+				console.error("No se pudo copiar el respaldo.", error);
+				copiarBtn.textContent = "Error al copiar";
+			}
+		});
+		acciones.append(copiarBtn);
+
+		card.append(cabecera, cuerpo, acciones);
+		garantiasLista.append(card);
+	}
+}
+
+if (garantiasBuscador) {
+	garantiasBuscador.addEventListener("input", renderizarHistorialGarantias);
 }

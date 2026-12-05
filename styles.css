@@ -755,3 +755,260 @@ dialog [class*="watermark"],
   -webkit-user-drag: none;
   pointer-events: none; /* Evita que el clic derecho o toque caiga directo sobre el <img> */
 }
+
+/* === HISTORIAL DE CITAS Y GARANTÍAS (3 DÍAS) Y MODAL DE EVIDENCIA === */
+.garantias-buscador-wrap {
+  margin-bottom: 16px;
+}
+
+.garantias-buscador-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--texto);
+}
+
+.garantias-buscador-label input {
+  max-width: 420px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--borde, rgba(190, 140, 150, 0.35));
+  background: var(--tarjeta, #fff);
+  color: var(--texto);
+  font: inherit;
+}
+
+.garantias-lista {
+  display: grid;
+  gap: 14px;
+}
+
+.garantia-card {
+  border: 1px solid var(--borde, rgba(190, 140, 150, 0.3));
+  border-radius: 16px;
+  padding: 16px;
+  background: var(--tarjeta, rgba(255, 255, 255, 0.86));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.garantia-card-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.garantia-card-info h3 {
+  margin: 0 0 4px;
+  font-size: 1.05rem;
+}
+
+.garantia-card-meta {
+  margin: 0;
+  font-size: 0.88rem;
+  opacity: 0.85;
+}
+
+.garantia-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.garantia-badge-activa {
+  background: rgba(34, 139, 84, 0.14);
+  color: #166534;
+  border: 1px solid rgba(34, 139, 84, 0.35);
+}
+
+.garantia-badge-vencida {
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--texto);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  opacity: 0.85;
+}
+
+:root[data-theme="oscuro"] .garantia-badge-activa,
+:root[data-theme="amoled"] .garantia-badge-activa {
+  background: rgba(34, 197, 94, 0.2);
+  color: #86efac;
+}
+
+.garantia-card-cuerpo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.garantia-card-detalles {
+  flex: 1 1 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.garantia-card-detalles p {
+  margin: 0;
+  font-size: 0.93rem;
+  line-height: 1.45;
+}
+
+.garantia-thumb-btn {
+  padding: 0;
+  border: 2px solid var(--borde, rgba(190, 140, 150, 0.35));
+  border-radius: 12px;
+  overflow: hidden;
+  background: transparent;
+  cursor: pointer;
+  width: 84px;
+  height: 84px;
+  flex-shrink: 0;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.garantia-thumb-btn:hover {
+  transform: scale(1.04);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.14);
+}
+
+.garantia-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.garantia-card-acciones {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.admin-modal-evidencia,
+.admin-modal-visor {
+  width: min(520px, calc(100vw - 24px));
+  max-height: 90vh;
+  border: 1px solid var(--borde, rgba(190, 140, 150, 0.4));
+  border-radius: 20px;
+  padding: 20px;
+  background: var(--fondo, #fff9fa);
+  color: var(--texto);
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.28);
+}
+
+.admin-modal-evidencia::backdrop,
+.admin-modal-visor::backdrop {
+  background: rgba(15, 10, 12, 0.62);
+  backdrop-filter: blur(4px);
+}
+
+.admin-modal-form,
+.admin-modal-visor-contenido {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.admin-modal-cabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admin-modal-cabecera h3 {
+  margin: 4px 0 0;
+}
+
+.admin-modal-cerrar {
+  border: 1px solid var(--borde, rgba(190, 140, 150, 0.35));
+  background: transparent;
+  color: var(--texto);
+  border-radius: 999px;
+  width: 34px;
+  height: 34px;
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.admin-modal-subtitulo {
+  margin: 0;
+  font-size: 0.9rem;
+  opacity: 0.85;
+}
+
+.admin-modal-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.admin-modal-campo input[type="text"],
+.admin-modal-campo input[type="file"] {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--borde, rgba(190, 140, 150, 0.38));
+  background: var(--tarjeta, #fff);
+  color: var(--texto);
+  font: inherit;
+}
+
+.evidencia-preview-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px dashed var(--borde, rgba(190, 140, 150, 0.45));
+}
+
+.evidencia-preview-img {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+
+.evidencia-preview-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.85rem;
+}
+
+.admin-modal-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.garantia-visor-img {
+  width: 100%;
+  max-height: 62vh;
+  object-fit: contain;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.garantia-visor-diseno {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.45;
+}
