@@ -1330,6 +1330,170 @@ async function registrarAbonoCuentaPorPagar(cuenta, montoEntrada, metodo) {
 	});
 }
 
+const EXCEL_BORDE_FINO = {
+	top: { style: "thin", color: { rgb: "D8C3C6" } },
+	bottom: { style: "thin", color: { rgb: "D8C3C6" } },
+	left: { style: "thin", color: { rgb: "D8C3C6" } },
+	right: { style: "thin", color: { rgb: "D8C3C6" } }
+};
+
+const EXCEL_BORDE_TOTAL = {
+	top: { style: "medium", color: { rgb: "6E212A" } },
+	bottom: { style: "thin", color: { rgb: "6E212A" } },
+	left: { style: "thin", color: { rgb: "D8C3C6" } },
+	right: { style: "thin", color: { rgb: "D8C3C6" } }
+};
+
+const EXCEL_ESTILO_TITULO = {
+	font: { name: "Arial", sz: 14, bold: true, color: { rgb: "6E212A" } },
+	fill: { fgColor: { rgb: "FAF5F5" } },
+	alignment: { horizontal: "left", vertical: "center" }
+};
+
+const EXCEL_ESTILO_SECCION = {
+	font: { name: "Arial", sz: 11, bold: true, color: { rgb: "6E212A" } },
+	fill: { fgColor: { rgb: "F2E7E6" } },
+	border: EXCEL_BORDE_FINO,
+	alignment: { horizontal: "left", vertical: "center" }
+};
+
+const EXCEL_ESTILO_ENCABEZADO = {
+	font: { name: "Arial", sz: 10, bold: true, color: { rgb: "FFFFFF" } },
+	fill: { fgColor: { rgb: "6E212A" } },
+	border: EXCEL_BORDE_FINO,
+	alignment: { horizontal: "center", vertical: "center", wrapText: true }
+};
+
+const EXCEL_ESTILO_CELDA = {
+	font: { name: "Arial", sz: 10, color: { rgb: "2C2425" } },
+	border: EXCEL_BORDE_FINO,
+	alignment: { vertical: "center", wrapText: true }
+};
+
+const EXCEL_ESTILO_CELDA_CEBRA = {
+	font: { name: "Arial", sz: 10, color: { rgb: "2C2425" } },
+	fill: { fgColor: { rgb: "FDF9F9" } },
+	border: EXCEL_BORDE_FINO,
+	alignment: { vertical: "center", wrapText: true }
+};
+
+const EXCEL_ESTILO_TOTAL = {
+	font: { name: "Arial", sz: 10, bold: true, color: { rgb: "2C2425" } },
+	fill: { fgColor: { rgb: "F2E7E6" } },
+	border: EXCEL_BORDE_TOTAL,
+	alignment: { vertical: "center" }
+};
+
+function excelCeldaFormula(formula, numFmt = null, estilo = EXCEL_ESTILO_CELDA) {
+	return {
+		t: "n",
+		f: formula,
+		...(numFmt ? { z: numFmt } : {}),
+		s: estilo
+	};
+}
+
+function excelAplicarAnchoAutomatico(XLSX, hoja, minAncho = 12, maxAncho = 48) {
+	if (!hoja["!ref"]) return;
+	const rango = XLSX.utils.decode_range(hoja["!ref"]);
+	const anchos = [];
+	const merges = Array.isArray(hoja["!merges"]) ? hoja["!merges"] : [];
+	const esCeldaMerged = (r, c) => merges.some((m) =>
+		r >= m.s.r && r <= m.e.r && c >= m.s.c && c <= m.e.c && (m.e.c > m.s.c)
+	);
+
+	for (let c = rango.s.c; c <= rango.e.c; c += 1) {
+		let maxLen = minAncho;
+		for (let r = rango.s.r; r <= rango.e.r; r += 1) {
+			if (esCeldaMerged(r, c)) continue;
+			const ref = XLSX.utils.encode_cell({ r, c });
+			const celda = hoja[ref];
+			if (!celda) continue;
+			let texto = "";
+			if (celda.f) {
+				texto = "$999,999.00";
+			} else if (typeof celda.v === "number") {
+				texto = celda.z && celda.z.includes("$") ? `$${celda.v.toFixed(2)}` : String(celda.v);
+			} else if (celda.v != null) {
+				texto = String(celda.v);
+			}
+			const lineas = texto.split("\n");
+			for (const linea of lineas) {
+				maxLen = Math.max(maxLen, linea.length + 4);
+			}
+		}
+		anchos.push({ wch: Math.min(maxAncho, maxLen) });
+	}
+	hoja["!cols"] = anchos;
+}
+
+function excelEstilizarTablaDetalle(XLSX, hoja, totalFilas, totalCols, formatosPorColumna = {}, tieneFilaTotales = true) {
+	const filasAlturas = [{ hpt: 26 }];
+	for (let r = 0; r < totalFilas; r += 1) {
+		const esEncabezado = r === 0;
+		const esTotal = tieneFilaTotales && r === totalFilas - 1;
+		if (r > 0) filasAlturas.push({ hpt: esTotal ? 22 : 20 });
+		const estiloBase = esEncabezado
+			? EXCEL_ESTILO_ENCABEZADO
+			: esTotal
+				? EXCEL_ESTILO_TOTAL
+				: (r % 2 === 0 ? EXCEL_ESTILO_CELDA_CEBRA : EXCEL_ESTILO_CELDA);
+
+		for (let c = 0; c < totalCols; c += 1) {
+			const ref = XLSX.utils.encode_cell({ r, c });
+			if (!hoja[ref]) hoja[ref] = { t: "s", v: "" };
+			const fmt = !esEncabezado ? formatosPorColumna[c] : null;
+			if (fmt && (hoja[ref].t === "n" || hoja[ref].f)) {
+				hoja[ref].z = fmt;
+			}
+			hoja[ref].s = {
+				...estiloBase,
+				alignment: {
+					...estiloBase.alignment,
+					horizontal: esEncabezado
+						? "center"
+						: (fmt ? "right" : "left")
+				}
+			};
+		}
+	}
+	hoja["!rows"] = filasAlturas;
+	excelAplicarAnchoAutomatico(XLSX, hoja);
+}
+
+function excelEstilizarRangoResumen(XLSX, hoja, filasConfig, totalCols) {
+	const filasAlturas = [];
+	for (const [r, tipo, formatos] of filasConfig) {
+		filasAlturas[r] = { hpt: tipo === "titulo" ? 28 : tipo === "encabezado" ? 24 : 20 };
+		for (let c = 0; c < totalCols; c += 1) {
+			const ref = XLSX.utils.encode_cell({ r, c });
+			if (!hoja[ref]) hoja[ref] = { t: "s", v: "" };
+			const estilo = tipo === "titulo"
+				? EXCEL_ESTILO_TITULO
+				: tipo === "seccion"
+					? EXCEL_ESTILO_SECCION
+					: tipo === "encabezado"
+						? EXCEL_ESTILO_ENCABEZADO
+						: tipo === "total"
+							? EXCEL_ESTILO_TOTAL
+							: EXCEL_ESTILO_CELDA;
+			const fmt = formatos?.[c];
+			if (fmt && (hoja[ref].t === "n" || hoja[ref].f)) {
+				hoja[ref].z = fmt;
+			}
+			hoja[ref].s = {
+				...estilo,
+				alignment: {
+					...estilo.alignment,
+					horizontal: tipo === "encabezado" ? "center" : (fmt ? "right" : (c > 0 && typeof hoja[ref].v === "number" ? "right" : "left"))
+				}
+			};
+		}
+	}
+	hoja["!rows"] = filasAlturas;
+	excelAplicarAnchoAutomatico(XLSX, hoja, 14, 46);
+}
+
 function exportarXlsx() {
 	if (!window.XLSX) {
 		mostrarMensaje("No se pudo cargar el módulo de exportación Excel. Recarga la página e inténtalo de nuevo.", true);
@@ -1363,65 +1527,129 @@ function exportarXlsx() {
 	const ingresosDelDia = delDia.filter((movimiento) =>
 		movimiento.tipo === "ingreso" && !movimiento.esFiado && movimiento.metodo !== METODO_FIADO
 	);
-	const hojaResumen = XLSX.utils.aoa_to_sheet([
-		["MayNails Studio · Resumen de caja"],
-		["Fecha consultada", fecha],
-		[],
-		["Resumen", "Monto USD"],
-		["Total ingresos", ingresosDelDia.reduce((total, item) => total + item.montoUsd, 0)],
-		["Total gastos", gastosDelDia.reduce((total, item) => total + item.montoUsd, 0)],
-		["Balance neto", ingresosDelDia.reduce((total, item) => total + item.montoUsd, 0) - gastosDelDia.reduce((total, item) => total + item.montoUsd, 0)],
-		["Cuentas por pagar pendientes", movimientos
-			.filter((item) => item.esCuentaPorPagar)
-			.reduce((total, item) => total + Math.max(0, Number(item.saldoPendientePagarUsd) || 0), 0)],
-		[],
-		["Gastos por categoría", "Monto USD"],
-		...CATEGORIAS_GASTO.map((categoria) => [categoria, totalesGastos[categoria]])
-	]);
-	hojaResumen["!cols"] = [{ wch: 34 }, { wch: 20 }];
-	hojaResumen["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 1 } }];
-	for (let fila = 1; fila <= hojaResumen["!ref"].split(":")[1].match(/\d+$/)[0]; fila += 1) {
-		const address = `B${fila}`;
-		if (hojaResumen[address] && typeof hojaResumen[address].v === "number") {
-			hojaResumen[address].z = '"$"#,##0.00';
-		}
-	}
+	const totalIngresosDia = ingresosDelDia.reduce((total, item) => total + Number(item.montoUsd || 0), 0);
+	const totalPorCobrar = clientas.reduce((acc, c) => acc + Math.max(0, Number(c.saldoPendienteUsd) || 0), 0);
+	const totalPorPagar = movimientos
+		.filter((item) => item.esCuentaPorPagar)
+		.reduce((total, item) => total + Math.max(0, Number(item.saldoPendientePagarUsd) || 0), 0);
 
-	const filasMovimientos = [
-		["Fecha", "Tipo", "Concepto / Clienta", "Acreedor", "Estado de deuda", "Detalle de cuenta por pagar", "Categoría / Servicio", "Servicios", "Categoría de gasto", "Método de pago", "Monto USD equivalente", "Saldo pendiente USD", "Monto en divisa", "Divisa", "Monto Bs", "Tasa aplicada", "Tipo de tasa"],
-		...movimientosOrdenados.map((item) => [
+	// Hoja 1: Resumen de caja
+	const filaInicioCat = 15; // 0-indexed row 14 => Excel row 15
+	const filaFinCat = filaInicioCat + CATEGORIAS_GASTO.length - 1;
+	const filaTotalCat = filaFinCat + 1;
+	const filaDeudaInicio = filaTotalCat + 3;
+	const filaDeudaFin = filaDeudaInicio + 1;
+
+	const aoaResumen = [
+		["MayNails Studio · Resumen de Caja", ""],
+		["Datos del reporte", ""],
+		["Fecha consultada", fecha],
+		["Generado el", new Date().toLocaleString("es-VE", { hour12: true })],
+		["Movimientos del día", delDia.length],
+		[],
+		["Indicadores principales", "Monto USD"],
+		["Total ingresos del día", totalIngresosDia],
+		["Total gastos del día", excelCeldaFormula(`SUM(B${filaInicioCat}:B${filaFinCat})`, '"$"#,##0.00')],
+		["Balance neto del día", excelCeldaFormula("B8-B9", '"$"#,##0.00')],
+		[],
+		["Desglose de gastos por categoría", "Monto USD"],
+		...CATEGORIAS_GASTO.map((categoria) => [categoria, totalesGastos[categoria]]),
+		["Total gastos por categoría", excelCeldaFormula(`SUM(B${filaInicioCat}:B${filaFinCat})`, '"$"#,##0.00')],
+		[],
+		["Deudas pendientes", "Saldo USD"],
+		["Cuentas por cobrar (Fiado clientas)", totalPorCobrar],
+		["Cuentas por pagar (Proveedores / Préstamos)", totalPorPagar],
+		["Total deudas pendientes", excelCeldaFormula(`SUM(B${filaDeudaInicio}:B${filaDeudaFin})`, '"$"#,##0.00')]
+	];
+	// Nota: ajustar índices de fila exactos según el arreglo anterior
+	const idxCatInicio = 13; // fila 13 en Excel (índice 12)
+	const idxCatFin = idxCatInicio + CATEGORIAS_GASTO.length - 1;
+	const idxDeudaInicio = idxCatFin + 4;
+	const idxDeudaFin = idxDeudaInicio + 1;
+	aoaResumen[8][1] = excelCeldaFormula(`SUM(B${idxCatInicio}:B${idxCatFin})`, '"$"#,##0.00');
+	aoaResumen[9][1] = excelCeldaFormula("B8-B9", '"$"#,##0.00');
+	aoaResumen[12 + CATEGORIAS_GASTO.length][1] = excelCeldaFormula(`SUM(B${idxCatInicio}:B${idxCatFin})`, '"$"#,##0.00');
+	aoaResumen[aoaResumen.length - 1][1] = excelCeldaFormula(`SUM(B${idxDeudaInicio}:B${idxDeudaFin})`, '"$"#,##0.00');
+
+	const hojaResumen = XLSX.utils.aoa_to_sheet(aoaResumen);
+	hojaResumen["!merges"] = [
+		{ s: { r: 0, c: 0 }, e: { r: 0, c: 1 } },
+		{ s: { r: 1, c: 0 }, e: { r: 1, c: 1 } }
+	];
+	const configResumen = [
+		[0, "titulo"],
+		[1, "seccion"],
+		[2, "dato"],
+		[3, "dato"],
+		[4, "dato"],
+		[6, "encabezado"],
+		[7, "dato", { 1: '"$"#,##0.00' }],
+		[8, "dato", { 1: '"$"#,##0.00' }],
+		[9, "total", { 1: '"$"#,##0.00' }],
+		[11, "encabezado"],
+		...CATEGORIAS_GASTO.map((_, i) => [12 + i, "dato", { 1: '"$"#,##0.00' }]),
+		[12 + CATEGORIAS_GASTO.length, "total", { 1: '"$"#,##0.00' }],
+		[14 + CATEGORIAS_GASTO.length, "encabezado"],
+		[15 + CATEGORIAS_GASTO.length, "dato", { 1: '"$"#,##0.00' }],
+		[16 + CATEGORIAS_GASTO.length, "dato", { 1: '"$"#,##0.00' }],
+		[17 + CATEGORIAS_GASTO.length, "total", { 1: '"$"#,##0.00' }]
+	];
+	excelEstilizarRangoResumen(XLSX, hojaResumen, configResumen, 2);
+
+	// Hoja 2: Movimientos (sin columnas redundantes, con autoFilter y fila de totales SUM)
+	const filasDatos = movimientosOrdenados.map((item) => {
+		const categoriaMostrar = item.tipo === "gasto"
+			? (item.categoriaGasto || (Array.isArray(item.categoriasGasto) ? item.categoriasGasto.join(", ") : item.categoria) || "")
+			: (Array.isArray(item.servicios) && item.servicios.length ? item.servicios.join(", ") : (item.categoria || ""));
+		const detalleDeuda = [item.estadoDeuda, item.detalleCuentaPagar].filter(Boolean).join(" · ");
+		return [
 			item.fecha,
 			item.esCuentaPorPagar ? "Por pagar" : item.esFiado ? "Fiado pendiente" : item.tipo === "ingreso" ? "Ingreso" : "Egreso / Gasto",
-			item.concepto,
+			item.concepto || "",
+			categoriaMostrar,
 			item.acreedor || "",
-			item.estadoDeuda || "",
-			item.detalleCuentaPagar || "",
-			item.categoria,
-			Array.isArray(item.servicios) ? item.servicios.join(", ") : item.categoria,
-			item.categoriaGasto || (Array.isArray(item.categoriasGasto) ? item.categoriasGasto.join(", ") : ""),
-			item.metodo,
-			item.montoUsd,
-			item.esCuentaPorPagar ? Number(item.saldoPendientePagarUsd || 0) : "",
-			Number.isFinite(item.montoDivisa) ? item.montoDivisa : item.montoUsd,
+			detalleDeuda,
+			item.metodo || "",
+			Number(item.montoUsd || 0),
+			item.esCuentaPorPagar ? Number(item.saldoPendientePagarUsd || 0) : (item.esFiado ? Number(item.montoUsd || 0) : 0),
+			Number.isFinite(item.montoDivisa) ? Number(item.montoDivisa) : Number(item.montoUsd || 0),
 			item.divisa || "USD",
-			Number.isFinite(item.montoBs) ? item.montoBs : "",
-			Number.isFinite(item.tasaUsada) ? item.tasaUsada : "",
-			item.tipoTasa ?? ""
-		])
+			Number.isFinite(item.montoBs) ? Number(item.montoBs) : 0,
+			Number.isFinite(item.tasaUsada) ? Number(item.tasaUsada) : ""
+		];
+	});
+	const ultimaFilaDatos = 1 + filasDatos.length;
+	const filaTotalesMov = [
+		"TOTALES",
+		"",
+		`${filasDatos.length} movimientos`,
+		"",
+		"",
+		"",
+		"",
+		filasDatos.length ? excelCeldaFormula(`SUM(H2:H${ultimaFilaDatos})`, '"$"#,##0.00') : 0,
+		filasDatos.length ? excelCeldaFormula(`SUM(I2:I${ultimaFilaDatos})`, '"$"#,##0.00') : 0,
+		filasDatos.length ? excelCeldaFormula(`SUM(J2:J${ultimaFilaDatos})`, "#,##0.00") : 0,
+		"",
+		filasDatos.length ? excelCeldaFormula(`SUM(L2:L${ultimaFilaDatos})`, "#,##0.00") : 0,
+		""
+	];
+	const filasMovimientos = [
+		["Fecha", "Tipo", "Concepto / Clienta", "Categoría / Servicios", "Acreedor", "Estado / Detalle deuda", "Método de pago", "Monto USD", "Saldo pendiente USD", "Monto divisa", "Divisa", "Monto Bs", "Tasa"],
+		...filasDatos,
+		filaTotalesMov
 	];
 	const hojaMovimientos = XLSX.utils.aoa_to_sheet(filasMovimientos);
-	hojaMovimientos["!cols"] = [
-		{ wch: 13 }, { wch: 16 }, { wch: 30 }, { wch: 24 }, { wch: 18 }, { wch: 40 },
-		{ wch: 24 }, { wch: 30 }, { wch: 30 }, { wch: 20 }, { wch: 20 }, { wch: 20 },
-		{ wch: 18 }, { wch: 12 }, { wch: 18 }, { wch: 18 }, { wch: 14 }
-	];
-	hojaMovimientos["!autofilter"] = { ref: `A1:Q${filasMovimientos.length}` };
-	for (let fila = 2; fila <= filasMovimientos.length; fila += 1) {
-		for (const columna of ["K", "L", "M", "O", "P"]) {
-			const celda = hojaMovimientos[`${columna}${fila}`];
-			if (celda && typeof celda.v === "number") celda.z = "#,##0.00";
-		}
-	}
+	hojaMovimientos["!autofilter"] = { ref: `A1:M${Math.max(1, ultimaFilaDatos)}` };
+	excelEstilizarTablaDetalle(
+		XLSX,
+		hojaMovimientos,
+		filasMovimientos.length,
+		13,
+		{ 7: '"$"#,##0.00', 8: '"$"#,##0.00', 9: "#,##0.00", 11: "#,##0.00", 12: "#,##0.00" },
+		true
+	);
+
 	const libro = XLSX.utils.book_new();
 	XLSX.utils.book_append_sheet(libro, hojaResumen, "Resumen de caja");
 	XLSX.utils.book_append_sheet(libro, hojaMovimientos, "Movimientos");
@@ -5217,7 +5445,7 @@ function exportarEstadisticasXlsx() {
 			const garantia = calcularEstadoGarantia(atencionMs);
 			const diasTranscurridos = atencionMs > 0
 				? Number((Math.max(0, ahoraMs - atencionMs) / (24 * 60 * 60 * 1000)).toFixed(1))
-				: "";
+				: 0;
 			return { cita, atencionMs, garantia, diasTranscurridos };
 		})
 		.sort((a, b) => b.atencionMs - a.atencionMs);
@@ -5227,9 +5455,16 @@ function exportarEstadisticasXlsx() {
 	).length;
 	const enGarantia = atendidas.filter(({ garantia }) => garantia.activa).length;
 	const vencidas = atendidas.length - enGarantia;
-	const totalPorCobrar = clientas.reduce((acc, c) => acc + Math.max(0, Number(c.saldoPendienteUsd) || 0), 0);
 	const movimientosHoy = movimientos.filter((m) => normalizarFechaMovimiento(m.fecha) === hoy).length;
 	const referidasCount = clientas.filter((c) => c.sinTelefono === true || Boolean(c.referidaPor)).length;
+
+	const clientasConDeuda = clientas
+		.filter((c) => Number(c.saldoPendienteUsd) > 0)
+		.map((c) => [
+			typeof c.nombre === "string" && c.nombre.trim() ? c.nombre.trim() : "Clienta sin nombre",
+			normalizarTelefonoVE(c.telefonoNormalizado || c.telefono) || "Sin teléfono",
+			Number(c.saldoPendienteUsd || 0)
+		]);
 
 	const topClientas = [...clientas]
 		.map((perfil) => ({
@@ -5242,61 +5477,6 @@ function exportarEstadisticasXlsx() {
 		.sort((a, b) => b.total - a.total)
 		.slice(0, 5);
 
-	// Hoja 1: Resumen general
-	const filasResumen = [
-		["MayNails Studio · Resumen general de estadísticas"],
-		["Generado el", new Date().toLocaleString("es-VE", { hour12: true })],
-		[],
-		["Indicador", "Valor"],
-		["Citas pendientes (Solicitadas / Confirmadas)", citasPendientes],
-		["Por cobrar (Fiado USD)", totalPorCobrar],
-		["Clientas registradas (Club VIP)", clientas.length],
-		["Clientas nuevas por referencia", referidasCount],
-		["Movimientos registrados hoy", movimientosHoy],
-		["Citas atendidas este mes", atendidasMes],
-		["Total citas atendidas (Histórico)", atendidas.length],
-		["Garantías vigentes (≤ 3 días)", enGarantia],
-		["Garantías vencidas (> 3 días)", vencidas],
-		[],
-		["Top 5 clientas más frecuentes", "Atenciones", "Última visita"],
-		...(topClientas.length
-			? topClientas.map((c) => [c.nombre, c.total, c.ultima])
-			: [["Sin atenciones registradas", 0, "—"]])
-	];
-	const hojaResumen = XLSX.utils.aoa_to_sheet(filasResumen);
-	hojaResumen["!cols"] = [{ wch: 40 }, { wch: 20 }, { wch: 22 }];
-	hojaResumen["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 2 } }];
-	if (hojaResumen["B6"] && typeof hojaResumen["B6"].v === "number") {
-		hojaResumen["B6"].z = '"$"#,##0.00';
-	}
-
-	// Hoja 2: Historial de citas y garantías
-	const filasGarantias = [
-		["Fecha y hora de atención", "Clienta", "Teléfono", "Servicios", "Diseño aplicado", "Estado de garantía", "Detalle garantía", "Días transcurridos", "Evidencia fotográfica"],
-		...atendidas.map(({ cita, atencionMs, garantia, diasTranscurridos }) => {
-			const datos = cita.datos || {};
-			const titular = datos.titular || {};
-			return [
-				formatearFechaHoraAtencion(cita, atencionMs),
-				titular.nombre || "Clienta sin nombre",
-				titular.telefonoNormalizado || titular.telefono || "Sin teléfono",
-				Array.isArray(cita.servicios) && cita.servicios.length ? cita.servicios.join(", ") : "Servicios no especificados",
-				typeof datos.disenoAplicado === "string" && datos.disenoAplicado.trim() ? datos.disenoAplicado.trim() : "Sin descripción",
-				garantia.activa ? "Vigente (≤ 3 días)" : "Vencida (> 3 días)",
-				garantia.texto,
-				diasTranscurridos,
-				typeof datos.fotoEvidenciaBase64 === "string" && datos.fotoEvidenciaBase64 ? "Sí" : "No"
-			];
-		})
-	];
-	const hojaGarantias = XLSX.utils.aoa_to_sheet(filasGarantias);
-	hojaGarantias["!cols"] = [
-		{ wch: 24 }, { wch: 24 }, { wch: 16 }, { wch: 30 }, { wch: 38 },
-		{ wch: 20 }, { wch: 30 }, { wch: 18 }, { wch: 20 }
-	];
-	hojaGarantias["!autofilter"] = { ref: `A1:I${Math.max(1, filasGarantias.length)}` };
-
-	// Hoja 3: Desglose de servicios
 	const conteoServicios = new Map();
 	let totalServicios = 0;
 	for (const { cita } of atendidas) {
@@ -5305,24 +5485,163 @@ function exportarEstadisticasXlsx() {
 			totalServicios += 1;
 		}
 	}
+	const serviciosOrdenados = [...conteoServicios.entries()]
+		.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+
+	// Hoja 1: Resumen de estadísticas (bloques limpios con fórmulas SUM)
+	const aoaResumen = [
+		["MayNails Studio · Resumen de Estadísticas", "", ""],
+		["Datos del reporte", "", ""],
+		["Fecha del reporte", hoy, ""],
+		["Generado el", new Date().toLocaleString("es-VE", { hour12: true }), ""],
+		[],
+		["Indicadores principales", "Valor", "Observación"],
+		["Citas pendientes", citasPendientes, "Solicitadas y confirmadas"],
+		["Clientas registradas (Club VIP)", clientas.length, `${referidasCount} por referencia`],
+		["Movimientos registrados hoy", movimientosHoy, "En caja"],
+		["Citas atendidas este mes", atendidasMes, mesActual],
+		["Garantías vigentes (≤ 3 días)", enGarantia, "Dentro de 72h"],
+		["Garantías vencidas (> 3 días)", vencidas, "Fuera de plazo"],
+		["Total citas atendidas (Histórico)", excelCeldaFormula("SUM(B11:B12)", "#,##0"), "Vigentes + vencidas"]
+	];
+	const configResumen = [
+		[0, "titulo"],
+		[1, "seccion"],
+		[2, "dato"],
+		[3, "dato"],
+		[5, "encabezado"],
+		[6, "dato", { 1: "#,##0" }],
+		[7, "dato", { 1: "#,##0" }],
+		[8, "dato", { 1: "#,##0" }],
+		[9, "dato", { 1: "#,##0" }],
+		[10, "dato", { 1: "#,##0" }],
+		[11, "dato", { 1: "#,##0" }],
+		[12, "total", { 1: "#,##0" }]
+	];
+
+	// Bloque Top 5 clientas
+	aoaResumen.push([]);
+	const idxTopEnc = aoaResumen.length;
+	aoaResumen.push(["Top 5 clientas más frecuentes", "Atenciones", "Última visita"]);
+	configResumen.push([idxTopEnc, "encabezado"]);
+	const topInicioExcel = idxTopEnc + 2;
+	if (topClientas.length) {
+		for (const c of topClientas) {
+			const r = aoaResumen.length;
+			aoaResumen.push([c.nombre, c.total, c.ultima]);
+			configResumen.push([r, "dato", { 1: "#,##0" }]);
+		}
+		const topFinExcel = aoaResumen.length;
+		const rTotalTop = aoaResumen.length;
+		aoaResumen.push(["Total atenciones Top 5", excelCeldaFormula(`SUM(B${topInicioExcel}:B${topFinExcel})`, "#,##0"), ""]);
+		configResumen.push([rTotalTop, "total", { 1: "#,##0" }]);
+	} else {
+		const rVacio = aoaResumen.length;
+		aoaResumen.push(["Sin atenciones registradas", 0, "—"]);
+		configResumen.push([rVacio, "dato", { 1: "#,##0" }]);
+	}
+
+	// Bloque Deudas pendientes
+	aoaResumen.push([]);
+	const idxDeudaEnc = aoaResumen.length;
+	aoaResumen.push(["Deudas pendientes (Fiado)", "Teléfono", "Saldo USD"]);
+	configResumen.push([idxDeudaEnc, "encabezado"]);
+	const deudaInicioExcel = idxDeudaEnc + 2;
+	if (clientasConDeuda.length) {
+		for (const fila of clientasConDeuda) {
+			const r = aoaResumen.length;
+			aoaResumen.push(fila);
+			configResumen.push([r, "dato", { 2: '"$"#,##0.00' }]);
+		}
+		const deudaFinExcel = aoaResumen.length;
+		const rTotalDeuda = aoaResumen.length;
+		aoaResumen.push(["Total por cobrar (Fiado)", "", excelCeldaFormula(`SUM(C${deudaInicioExcel}:C${deudaFinExcel})`, '"$"#,##0.00')]);
+		configResumen.push([rTotalDeuda, "total", { 2: '"$"#,##0.00' }]);
+	} else {
+		const rSinDeuda = aoaResumen.length;
+		aoaResumen.push(["Sin cuentas por cobrar", "—", 0]);
+		configResumen.push([rSinDeuda, "dato", { 2: '"$"#,##0.00' }]);
+	}
+
+	const hojaResumen = XLSX.utils.aoa_to_sheet(aoaResumen);
+	hojaResumen["!merges"] = [
+		{ s: { r: 0, c: 0 }, e: { r: 0, c: 2 } },
+		{ s: { r: 1, c: 0 }, e: { r: 1, c: 2 } }
+	];
+	excelEstilizarRangoResumen(XLSX, hojaResumen, configResumen, 3);
+
+	// Hoja 2: Historial y Garantías (sin columnas duplicadas, con autoFilter y fila de totales SUM)
+	const filasGarantiasDatos = atendidas.map(({ cita, atencionMs, garantia, diasTranscurridos }) => {
+		const datos = cita.datos || {};
+		const titular = datos.titular || {};
+		return [
+			formatearFechaHoraAtencion(cita, atencionMs),
+			titular.nombre || "Clienta sin nombre",
+			titular.telefonoNormalizado || titular.telefono || "Sin teléfono",
+			Array.isArray(cita.servicios) && cita.servicios.length ? cita.servicios.join(", ") : "Servicios no especificados",
+			typeof datos.disenoAplicado === "string" && datos.disenoAplicado.trim() ? datos.disenoAplicado.trim() : "Sin descripción",
+			garantia.texto,
+			diasTranscurridos,
+			typeof datos.fotoEvidenciaBase64 === "string" && datos.fotoEvidenciaBase64 ? "Sí" : "No"
+		];
+	});
+	const ultimaFilaGar = 1 + filasGarantiasDatos.length;
+	const filaTotalGar = [
+		"TOTALES",
+		`${filasGarantiasDatos.length} citas atendidas`,
+		"",
+		"",
+		"",
+		`${enGarantia} vigentes / ${vencidas} vencidas`,
+		filasGarantiasDatos.length ? excelCeldaFormula(`SUM(G2:G${ultimaFilaGar})`, "#,##0.0") : 0,
+		""
+	];
+	const filasGarantias = [
+		["Fecha y hora (12h)", "Clienta", "Teléfono", "Servicios", "Diseño aplicado", "Estado de garantía (3 días)", "Días transcurridos", "Evidencia"],
+		...filasGarantiasDatos,
+		filaTotalGar
+	];
+	const hojaGarantias = XLSX.utils.aoa_to_sheet(filasGarantias);
+	hojaGarantias["!autofilter"] = { ref: `A1:H${Math.max(1, ultimaFilaGar)}` };
+	excelEstilizarTablaDetalle(
+		XLSX,
+		hojaGarantias,
+		filasGarantias.length,
+		8,
+		{ 6: "#,##0.0" },
+		true
+	);
+
+	// Hoja 3: Servicios y métricas (con autoFilter y fila de totales SUM)
+	const filasServiciosDatos = serviciosOrdenados.map(([servicio, cantidad]) => [
+		servicio,
+		cantidad,
+		totalServicios > 0 ? Number(((cantidad / totalServicios) * 100).toFixed(1)) : 0
+	]);
+	const ultimaFilaServ = 1 + filasServiciosDatos.length;
 	const filasServicios = [
 		["Servicio", "Cantidad atendida", "% del total"],
-		...[...conteoServicios.entries()]
-			.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-			.map(([servicio, cantidad]) => [
-				servicio,
-				cantidad,
-				totalServicios > 0 ? Number(((cantidad / totalServicios) * 100).toFixed(1)) : 0
-			]),
-		["Total servicios atendidos", totalServicios, totalServicios > 0 ? 100 : 0]
+		...filasServiciosDatos,
+		[
+			"TOTALES",
+			filasServiciosDatos.length ? excelCeldaFormula(`SUM(B2:B${ultimaFilaServ})`, "#,##0") : 0,
+			filasServiciosDatos.length ? excelCeldaFormula(`SUM(C2:C${ultimaFilaServ})`, "0.0") : 0
+		]
 	];
 	const hojaServicios = XLSX.utils.aoa_to_sheet(filasServicios);
-	hojaServicios["!cols"] = [{ wch: 34 }, { wch: 20 }, { wch: 16 }];
-	hojaServicios["!autofilter"] = { ref: `A1:C${Math.max(1, filasServicios.length - 1)}` };
+	hojaServicios["!autofilter"] = { ref: `A1:C${Math.max(1, ultimaFilaServ)}` };
+	excelEstilizarTablaDetalle(
+		XLSX,
+		hojaServicios,
+		filasServicios.length,
+		3,
+		{ 1: "#,##0", 2: "0.0" },
+		true
+	);
 
 	const libro = XLSX.utils.book_new();
-	XLSX.utils.book_append_sheet(libro, hojaResumen, "Resumen general");
-	XLSX.utils.book_append_sheet(libro, hojaGarantias, "Historial y garantías");
+	XLSX.utils.book_append_sheet(libro, hojaResumen, "Resumen de estadísticas");
+	XLSX.utils.book_append_sheet(libro, hojaGarantias, "Historial y Garantías");
 	XLSX.utils.book_append_sheet(libro, hojaServicios, "Servicios y métricas");
 
 	try {
