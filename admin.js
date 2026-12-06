@@ -2578,6 +2578,11 @@ function seleccionarPestana(pestana) {
 	if (pestana === "inventario" && !inventarioIdInput.value && !codigoInventarioEditadoManualmente) {
 		inventarioCodigoInput.value = generarCodigoInventario(inventarioTipoSelect.value);
 	}
+	for (const railBtn of document.querySelectorAll("[data-rail-tab]")) {
+		const activo = railBtn.dataset.railTab === pestana;
+		railBtn.classList.toggle("is-active", activo);
+		railBtn.setAttribute("aria-current", activo ? "page" : "false");
+	}
 }
 
 const pestanasAdmin = [
@@ -5035,6 +5040,11 @@ onAuthStateChanged(auth, (user) => {
 		}
 		if (catalogoAdminGrid) catalogoAdminGrid.replaceChildren();
 		if (catalogoAdminVacio) catalogoAdminVacio.hidden = false;
+		if (catalogoImgbbSection) catalogoImgbbSection.hidden = true;
+		if (adminMobileRail) {
+			adminMobileRail.classList.remove("is-visible", "is-expanded");
+			adminMobileRail.setAttribute("aria-hidden", "true");
+		}
 		tabla.replaceChildren();
 		agendaCitasLista.replaceChildren();
 		agendaCitasVacio.hidden = false;
@@ -5073,6 +5083,9 @@ onAuthStateChanged(auth, (user) => {
 	cargarConfiguracionAgenda();
 	escucharConfigAgenda(user);
 	void cargarConfigImgBB();
+	if (catalogoImgbbSection) {
+		catalogoImgbbSection.hidden = (user.email || "").trim().toLowerCase() !== "riveromaikel65@gmail.com";
+	}
 	escucharCatalogoDisenos(user);
 }, (error) => {
 	console.error("No se pudo verificar la sesión de Firebase Authentication.", error);
@@ -5757,36 +5770,54 @@ const SERVICIOS_CATALOGO = [
 	"Manicure",
 	"Nivelación",
 	"Softgel",
-	"Jelly",
+	"Jellytips",
 	"Dual",
-	"Acrílico",
+	"Esculpido",
 	"Pedicure",
 	"Quiropedia",
-	"Láser"
+	"Uñas adicional",
+	"Retiro",
+	"Laser"
 ];
+const MATERIALES_CATALOGO = ["Base rubber", "Gel", "Acrílico", "Poligel"];
 const LIMITE_LOTE_CATALOGO = 20;
 const LIMITE_RESPALDO_FIRESTORE_CATALOGO = 35;
 const catalogoDisenosRef = collection(db, "catalogo_disenos");
 const imgbbConfigRef = doc(db, "config_privada", "imgbb");
 
+const catalogoImgbbSection = document.getElementById("catalogo-imgbb-section");
 const catalogoImgbbForm = document.getElementById("catalogo-imgbb-form");
 const catalogoImgbbKeyInput = document.getElementById("catalogo-imgbb-key");
 const catalogoImgbbEstado = document.getElementById("catalogo-imgbb-estado");
 const catalogoCargaMensaje = document.getElementById("catalogo-carga-mensaje");
 const catalogoLoteForm = document.getElementById("catalogo-lote-form");
 const catalogoLoteServicio = document.getElementById("catalogo-lote-servicio");
+const catalogoLoteMaterial = document.getElementById("catalogo-lote-material");
 const catalogoLoteArchivos = document.getElementById("catalogo-lote-archivos");
 const catalogoLoteProgreso = document.getElementById("catalogo-lote-progreso");
 const catalogoLoteEstado = document.getElementById("catalogo-lote-estado");
 const catalogoLoteBtn = document.getElementById("catalogo-lote-btn");
 const catalogoUrlsForm = document.getElementById("catalogo-urls-form");
 const catalogoUrlsServicio = document.getElementById("catalogo-urls-servicio");
+const catalogoUrlsMaterial = document.getElementById("catalogo-urls-material");
 const catalogoUrlsInput = document.getElementById("catalogo-urls-input");
 const catalogoUrlsBtn = document.getElementById("catalogo-urls-btn");
 const catalogoAdminFiltroServicio = document.getElementById("catalogo-admin-filtro-servicio");
 const catalogoAdminGrid = document.getElementById("catalogo-admin-grid");
 const catalogoAdminVacio = document.getElementById("catalogo-admin-vacio");
 const catalogoAdminResumen = document.getElementById("catalogo-admin-resumen");
+
+function normalizarServicioYMaterial(servicioRaw, materialRaw = "") {
+	const srv = String(servicioRaw || "").trim();
+	let material = MATERIALES_CATALOGO.includes(materialRaw) ? materialRaw : "";
+	if (srv === "Jelly") return { servicio: "Jellytips", material };
+	if (srv === "Láser") return { servicio: "Laser", material };
+	if (srv === "Acrílico") return { servicio: "Esculpido", material: material || "Acrílico" };
+	return {
+		servicio: SERVICIOS_CATALOGO.includes(srv) ? srv : "Softgel",
+		material
+	};
+}
 
 let catalogoDisenos = [];
 let cancelarCatalogo = null;
@@ -5962,6 +5993,7 @@ if (catalogoLoteForm) {
 		catalogoCargaMensaje.classList.remove("es-error");
 
 		const servicio = catalogoLoteServicio?.value || "Softgel";
+		const material = catalogoLoteMaterial?.value || "";
 		let subidas = 0;
 		let fallidas = 0;
 		try {
@@ -5979,6 +6011,7 @@ if (catalogoLoteForm) {
 					await addDoc(catalogoDisenosRef, {
 						nombre: nombreBase.slice(0, 80),
 						servicio,
+						material,
 						urlImagen,
 						urlVideo: "",
 						visible: true,
@@ -6032,6 +6065,7 @@ if (catalogoUrlsForm) {
 		}
 		catalogoUrlsBtn.disabled = true;
 		const servicio = catalogoUrlsServicio?.value || "Softgel";
+		const material = catalogoUrlsMaterial?.value || "";
 		try {
 			const batch = writeBatch(db);
 			urlsValidas.forEach((urlImagen, idx) => {
@@ -6039,6 +6073,7 @@ if (catalogoUrlsForm) {
 				batch.set(ref, {
 					nombre: `Diseño ${servicio} #${catalogoDisenos.length + idx + 1}`,
 					servicio,
+					material,
 					urlImagen,
 					urlVideo: "",
 					visible: true,
@@ -6064,9 +6099,10 @@ if (catalogoUrlsForm) {
 function renderizarCatalogoAdmin() {
 	if (!catalogoAdminGrid || !catalogoAdminVacio) return;
 	const filtroServicio = catalogoAdminFiltroServicio?.value || "";
-	const filtrados = catalogoDisenos.filter((item) =>
-		!filtroServicio || item.servicio === filtroServicio
-	);
+	const filtrados = catalogoDisenos.filter((item) => {
+		const norm = normalizarServicioYMaterial(item.servicio, item.material);
+		return !filtroServicio || norm.servicio === filtroServicio || item.servicio === filtroServicio;
+	});
 
 	if (catalogoAdminResumen) {
 		const visibles = catalogoDisenos.filter((d) => d.visible !== false).length;
@@ -6084,6 +6120,7 @@ function renderizarCatalogoAdmin() {
 	catalogoAdminVacio.hidden = true;
 
 	for (const item of filtrados) {
+		const norm = normalizarServicioYMaterial(item.servicio, item.material);
 		const card = document.createElement("article");
 		card.className = `catalogo-admin-card${item.visible === false ? " esta-oculto" : ""}`;
 
@@ -6104,11 +6141,19 @@ function renderizarCatalogoAdmin() {
 		inputNombre.setAttribute("aria-label", "Nombre del diseño");
 
 		const selectServicio = document.createElement("select");
-		selectServicio.setAttribute("aria-label", "Servicio vinculado");
+		selectServicio.setAttribute("aria-label", "Servicio o técnica vinculada");
 		for (const srv of SERVICIOS_CATALOGO) {
 			selectServicio.add(new Option(srv, srv));
 		}
-		selectServicio.value = SERVICIOS_CATALOGO.includes(item.servicio) ? item.servicio : "Softgel";
+		selectServicio.value = norm.servicio;
+
+		const selectMaterial = document.createElement("select");
+		selectMaterial.setAttribute("aria-label", "Material opcional");
+		selectMaterial.add(new Option("Material: Sin especificar", ""));
+		for (const mat of MATERIALES_CATALOGO) {
+			selectMaterial.add(new Option(mat, mat));
+		}
+		selectMaterial.value = norm.material;
 
 		const inputVideo = document.createElement("input");
 		inputVideo.type = "url";
@@ -6148,6 +6193,7 @@ function renderizarCatalogoAdmin() {
 				await updateDoc(doc(db, "catalogo_disenos", item.id), {
 					nombre: inputNombre.value.trim() || `Diseño ${selectServicio.value}`,
 					servicio: selectServicio.value,
+					material: selectMaterial.value,
 					urlVideo: inputVideo.value.trim(),
 					visible: checkVisible.checked,
 					actualizadoEn: serverTimestamp()
@@ -6190,7 +6236,7 @@ function renderizarCatalogoAdmin() {
 		});
 
 		acciones.append(btnGuardar, btnEliminar);
-		cuerpo.append(inputNombre, selectServicio, inputVideo, toggleLabel, acciones);
+		cuerpo.append(inputNombre, selectServicio, selectMaterial, inputVideo, toggleLabel, acciones);
 		card.append(img, cuerpo);
 		catalogoAdminGrid.append(card);
 	}
@@ -6216,3 +6262,48 @@ function escucharCatalogoDisenos(usuario) {
 if (catalogoAdminFiltroServicio) {
 	catalogoAdminFiltroServicio.addEventListener("change", renderizarCatalogoAdmin);
 }
+
+// === MINI-BARRA LATERAL MÓVIL ESTILO YOUTUBE ===
+const adminMobileRail = document.getElementById("admin-mobile-rail");
+const adminRailToggle = document.getElementById("admin-rail-toggle");
+const adminPestanasBar = document.querySelector(".admin-pestanas");
+
+function actualizarVisibilidadRailMovil() {
+	if (!adminMobileRail || !usuarioActual) return;
+	const esMovil = window.innerWidth <= 768;
+	const mostrar = esMovil && window.scrollY > 140;
+	adminMobileRail.classList.toggle("is-visible", mostrar);
+	adminMobileRail.setAttribute("aria-hidden", String(!mostrar));
+	if (!mostrar) {
+		adminMobileRail.classList.remove("is-expanded");
+		if (adminRailToggle) adminRailToggle.setAttribute("aria-expanded", "false");
+	}
+}
+
+if (adminRailToggle && adminMobileRail) {
+	adminRailToggle.addEventListener("click", () => {
+		const expandido = adminMobileRail.classList.toggle("is-expanded");
+		adminRailToggle.setAttribute("aria-expanded", String(expandido));
+	});
+}
+
+for (const railBtn of document.querySelectorAll("[data-rail-tab]")) {
+	railBtn.addEventListener("click", () => {
+		const destino = railBtn.dataset.railTab;
+		if (!destino) return;
+		seleccionarPestana(destino);
+		if (adminMobileRail) {
+			adminMobileRail.classList.remove("is-expanded");
+			if (adminRailToggle) adminRailToggle.setAttribute("aria-expanded", "false");
+		}
+		const targetEl = adminPestanasBar || app;
+		if (targetEl) {
+			targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+		} else {
+			window.scrollTo({ top: 0, behavior: "smooth" });
+		}
+	});
+}
+
+window.addEventListener("scroll", actualizarVisibilidadRailMovil, { passive: true });
+window.addEventListener("resize", actualizarVisibilidadRailMovil, { passive: true });

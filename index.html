@@ -89,13 +89,33 @@
 			"Manicure",
 			"Nivelación",
 			"Softgel",
-			"Jelly",
+			"Jellytips",
 			"Dual",
-			"Acrílico",
+			"Esculpido",
 			"Pedicure",
 			"Quiropedia",
-			"Láser"
+			"Uñas adicional",
+			"Retiro",
+			"Laser"
 		];
+
+		function normalizarDisenoPublico(raw) {
+			const srv = String(raw.servicio || "").trim();
+			let servicio = srv;
+			let material = typeof raw.material === "string" ? raw.material.trim() : "";
+			if (srv === "Jelly") servicio = "Jellytips";
+			else if (srv === "Láser") servicio = "Laser";
+			else if (srv === "Acrílico") {
+				servicio = "Esculpido";
+				if (!material) material = "Acrílico";
+			}
+			return { ...raw, servicio, material };
+		}
+
+		function etiquetaServicioMaterial(diseno) {
+			if (!diseno.servicio) return "Servicio";
+			return diseno.material ? `${diseno.servicio} · ${diseno.material}` : diseno.servicio;
+		}
 
 		const serviciosVitrina = document.getElementById("catalogo-servicios-vitrina");
 		const filtrosContenedor = document.getElementById("catalogo-filtros");
@@ -116,17 +136,20 @@
 			return ts && typeof ts.toMillis === "function" ? ts.toMillis() : 0;
 		}
 
-		function urlAgendaServicio(servicio) {
-			return `agenda.html?servicio=${encodeURIComponent(servicio || "")}`;
+		function urlAgendaServicio(servicio, material = "") {
+			const params = new URLSearchParams();
+			if (servicio) params.set("servicio", servicio);
+			if (material) params.set("material", material);
+			return `agenda.html?${params.toString()}`;
 		}
 
 		function abrirVisor(diseno) {
 			if (!visorModal) return;
-			visorServicio.textContent = diseno.servicio || "Servicio MayNails";
+			visorServicio.textContent = etiquetaServicioMaterial(diseno);
 			visorTitulo.textContent = diseno.nombre || "Diseño MayNails";
 			visorImg.src = diseno.urlImagen || "";
 			visorImg.alt = diseno.nombre || "Diseño MayNails";
-			visorAgendar.href = urlAgendaServicio(diseno.servicio);
+			visorAgendar.href = urlAgendaServicio(diseno.servicio, diseno.material);
 			if (diseno.urlVideo) {
 				visorVideo.href = diseno.urlVideo;
 				visorVideo.hidden = false;
@@ -249,7 +272,7 @@
 				info.className = "catalogo-publico-info";
 				const badge = document.createElement("span");
 				badge.className = "tag";
-				badge.textContent = diseno.servicio || "Servicio";
+				badge.textContent = etiquetaServicioMaterial(diseno);
 				const titulo = document.createElement("h3");
 				titulo.textContent = diseno.nombre || "Diseño MayNails";
 
@@ -258,7 +281,7 @@
 
 				const btnAgendar = document.createElement("a");
 				btnAgendar.className = "boton catalogo-btn-agendar";
-				btnAgendar.href = urlAgendaServicio(diseno.servicio);
+				btnAgendar.href = urlAgendaServicio(diseno.servicio, diseno.material);
 				btnAgendar.textContent = "Agendar este estilo";
 				acciones.append(btnAgendar);
 
@@ -283,7 +306,7 @@
 				const consulta = query(collection(db, "catalogo_disenos"), where("visible", "==", true));
 				const snap = await getDocs(consulta);
 				disenosActivos = snap.docs
-					.map((d) => ({ id: d.id, ...d.data() }))
+					.map((d) => normalizarDisenoPublico({ id: d.id, ...d.data() }))
 					.filter((d) => typeof d.urlImagen === "string" && d.urlImagen)
 					.sort((a, b) => timestampMs(b.creadoEn) - timestampMs(a.creadoEn));
 				renderizarServiciosVinculados();
