@@ -137,11 +137,13 @@ const panelInventario = document.getElementById("panel-inventario");
 const panelEstadisticas = document.getElementById("panel-estadisticas");
 const panelClub = document.getElementById("panel-club");
 const panelAgenda = document.getElementById("panel-agenda");
+const panelCatalogo = document.getElementById("panel-catalogo");
 const tabCaja = document.getElementById("tab-caja");
 const tabInventario = document.getElementById("tab-inventario");
 const tabEstadisticas = document.getElementById("tab-estadisticas");
 const tabClub = document.getElementById("tab-club");
 const tabAgenda = document.getElementById("tab-agenda");
+const tabCatalogo = document.getElementById("tab-catalogo");
 
 const garantiasBuscador = document.getElementById("garantias-buscador");
 const garantiasFiltrosBotones = [...document.querySelectorAll("[data-filtro-garantia]")];
@@ -2513,8 +2515,42 @@ clubRegistrarAbonoButton.addEventListener("click", async () => {
 
 let cuentaRechazada = false;
 
+function validarSesionAdmin() {
+	const user = auth.currentUser;
+	if (!user) {
+		return {
+			ok: false,
+			mensaje: "Tu sesión de administradora no está activa o expiró. Inicia sesión nuevamente con Google para continuar."
+		};
+	}
+	const correo = typeof user.email === "string" ? user.email.trim().toLowerCase() : "";
+	if (!correo || !CORREOS_ADMIN.has(correo)) {
+		return {
+			ok: false,
+			mensaje: "Esta cuenta no está autorizada para administrar citas. Inicia sesión nuevamente con una cuenta autorizada."
+		};
+	}
+	if (!user.emailVerified) {
+		return {
+			ok: false,
+			mensaje: "Tu correo de Google no está verificado. Verifica tu correo e inicia sesión nuevamente para editar o eliminar citas."
+		};
+	}
+	return { ok: true, user };
+}
+
 function esAdministradora() {
-	return Boolean(usuarioActual?.email && CORREOS_ADMIN.has(usuarioActual.email.toLowerCase()));
+	return validarSesionAdmin().ok;
+}
+
+function mensajePermisoDenegadoCita(error, accion = "actualizar o eliminar la cita") {
+	const texto = String(error?.message || "");
+	if (error?.code === "permission-denied" || texto.includes("Missing or insufficient permissions")) {
+		const sesion = validarSesionAdmin();
+		if (!sesion.ok) return sesion.mensaje;
+		return `Tu sesión no tiene permisos activos para ${accion}. Cierra sesión e inicia sesión nuevamente con tu cuenta de Google autorizada.`;
+	}
+	return error?.message || `No se pudo ${accion}.`;
 }
 
 function seleccionarPestana(pestana) {
@@ -2523,7 +2559,8 @@ function seleccionarPestana(pestana) {
 		[tabInventario, panelInventario, "inventario"],
 		[tabEstadisticas, panelEstadisticas, "estadisticas"],
 		[tabAgenda, panelAgenda, "agenda"],
-		[tabClub, panelClub, "club"]
+		[tabClub, panelClub, "club"],
+		[tabCatalogo, panelCatalogo, "catalogo"]
 	];
 	for (const [tab, panel, nombre] of lista) {
 		const activo = nombre === pestana;
@@ -2548,7 +2585,8 @@ const pestanasAdmin = [
 	[tabInventario, "inventario"],
 	[tabEstadisticas, "estadisticas"],
 	[tabAgenda, "agenda"],
-	[tabClub, "club"]
+	[tabClub, "club"],
+	[tabCatalogo, "catalogo"]
 ];
 for (const [tab, nombre] of pestanasAdmin) {
 	if (!tab) continue;
@@ -3904,6 +3942,12 @@ function crearFilaCita(cita) {
 		guardar.disabled = estado.value === cita.estado;
 	});
 	guardar.addEventListener("click", async () => {
+		const sesion = validarSesionAdmin();
+		if (!sesion.ok) {
+			citasAdminMensaje.textContent = sesion.mensaje;
+			citasAdminMensaje.classList.add("es-error");
+			return;
+		}
 		if (estado.value === "atendida") {
 			abrirModalEvidenciaCita(cita);
 			return;
@@ -3922,7 +3966,7 @@ function crearFilaCita(cita) {
 				guardar.disabled = false;
 				return;
 			}
-			citasAdminMensaje.textContent = error.message || "No se pudo actualizar la cita.";
+			citasAdminMensaje.textContent = mensajePermisoDenegadoCita(error, "actualizar la cita");
 			citasAdminMensaje.classList.add("es-error");
 			guardar.disabled = false;
 		}
@@ -3957,7 +4001,7 @@ function crearFilaCita(cita) {
 				return;
 			}
 			mensajeCitaPersistente = "";
-			citasAdminMensaje.textContent = error.message || "No se pudo eliminar la cita.";
+			citasAdminMensaje.textContent = mensajePermisoDenegadoCita(error, "eliminar la cita");
 			citasAdminMensaje.classList.add("es-error");
 			eliminar.disabled = false;
 		}
@@ -3972,9 +4016,17 @@ function renderizarCitas() {
 		a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora)
 	);
 
-	// Separar citas activas (solicitada, confirmada) de anteriores o canceladas (atendida, cancelada)
-	const citasActivas = ordenadas.filter((cita) => cita.estado === "solicitada" || cita.estado === "confirmada");
-	const citasArchivadas = ordenadas.filter((cita) => cita.estado === "atendida" || cita.estado === "cancelada");
+	// Separar citas activas (solicitada, confirmada) de anteriores o canceladas (atendida, cancelada o pasadas no activas)
+	const hoy = fechaLocal();
+	const citasActivas = ordenadas.filter((cita) => {
+		const estado = String(cita.estado || "").trim().toLowerCase();
+		return estado === "solicitada" || estado === "confirmada";
+	});
+	const citasArchivadas = ordenadas.filter((cita) => {
+		const estado = String(cita.estado || "").trim().toLowerCase();
+		if (estado === "solicitada" || estado === "confirmada") return false;
+		return estado === "atendida" || estado === "cancelada" || (typeof cita.fecha === "string" && cita.fecha < hoy);
+	});
 
 	agendaCitasLista.replaceChildren();
 	agendaCitasVacio.hidden = citasActivas.length > 0;
@@ -4004,7 +4056,8 @@ function renderizarCitas() {
 }
 
 async function eliminarCita(cita) {
-	if (!esAdministradora()) throw new Error("Inicia sesión con una cuenta autorizada antes de eliminar una cita.");
+	const sesion = validarSesionAdmin();
+	if (!sesion.ok) throw new Error(sesion.mensaje);
 	const titular = cita.datos?.titular || {};
 	const nombre = titular.nombre || "Clienta";
 	const horaFin = horaFinCita(cita);
@@ -4055,7 +4108,8 @@ function incrementarHistorial(datos, titular, referidaPor = "") {
 }
 
 async function cambiarEstadoCita(cita, nuevoEstado, evidencia = null) {
-	if (!esAdministradora()) throw new Error("Inicia sesión con una cuenta autorizada.");
+	const sesion = validarSesionAdmin();
+	if (!sesion.ok) throw new Error(sesion.mensaje);
 	const citaRef = doc(db, "citas", cita.id);
 	const datosCitaRef = doc(db, "citas_datos", cita.id);
 	const datosReserva = cita.datos;
@@ -4973,6 +5027,14 @@ onAuthStateChanged(auth, (user) => {
 		clientas = [];
 		renderizarClientasDeuda();
 		citasAgenda = [];
+		catalogoDisenos = [];
+		imgbbApiKey = "";
+		if (cancelarCatalogo) {
+			cancelarCatalogo();
+			cancelarCatalogo = null;
+		}
+		if (catalogoAdminGrid) catalogoAdminGrid.replaceChildren();
+		if (catalogoAdminVacio) catalogoAdminVacio.hidden = false;
 		tabla.replaceChildren();
 		agendaCitasLista.replaceChildren();
 		agendaCitasVacio.hidden = false;
@@ -5010,6 +5072,8 @@ onAuthStateChanged(auth, (user) => {
 	escucharFidelidad(user);
 	cargarConfiguracionAgenda();
 	escucharConfigAgenda(user);
+	void cargarConfigImgBB();
+	escucharCatalogoDisenos(user);
 }, (error) => {
 	console.error("No se pudo verificar la sesión de Firebase Authentication.", error);
 	usuarioActual = null;
@@ -5199,26 +5263,36 @@ if (evidenciaAtencionForm) {
 				evidenciaModalMensaje.classList.add("es-error");
 				return;
 			}
-			evidenciaModalMensaje.textContent = error.message || "No se pudo guardar la atención.";
+			evidenciaModalMensaje.textContent = mensajePermisoDenegadoCita(error, "guardar la atención");
 			evidenciaModalMensaje.classList.add("es-error");
 		}
 	});
 }
 
 function obtenerTimestampAtencionMs(cita) {
-	const atendidaMs = timestampMs(cita.atendidaEn);
-	if (atendidaMs > 0) return atendidaMs;
 	if (typeof cita.fecha === "string" && /^\d{4}-\d{2}-\d{2}$/.test(cita.fecha)) {
-		const horaRef = typeof cita.horaFin === "string" && /^\d{2}:\d{2}$/.test(cita.horaFin)
+		const horaFinVal = typeof cita.horaFin === "string" && /^\d{2}:\d{2}$/.test(cita.horaFin)
 			? cita.horaFin
+			: horaFinCita(cita);
+		const horaRef = /^\d{2}:\d{2}$/.test(horaFinVal)
+			? horaFinVal
 			: (typeof cita.hora === "string" && /^\d{2}:\d{2}$/.test(cita.hora) ? cita.hora : "18:00");
 		const parsed = new Date(`${cita.fecha}T${horaRef}:00`).getTime();
 		if (Number.isFinite(parsed)) return parsed;
 	}
-	return timestampMs(cita.actualizadaEn) || timestampMs(cita.creadaEn) || 0;
+	return timestampMs(cita.atendidaEn) || timestampMs(cita.actualizadaEn) || timestampMs(cita.creadaEn) || 0;
 }
 
 function formatearFechaHoraAtencion(cita, atencionMs) {
+	if (typeof cita.fecha === "string" && /^\d{4}-\d{2}-\d{2}$/.test(cita.fecha)) {
+		const horaFin = typeof cita.horaFin === "string" && /^\d{2}:\d{2}$/.test(cita.horaFin)
+			? cita.horaFin
+			: horaFinCita(cita);
+		const horaTexto = horaFin && typeof cita.hora === "string" && cita.hora
+			? formatearHora12h(`${cita.hora} - ${horaFin}`)
+			: (typeof cita.hora === "string" && cita.hora ? formatearHora12h(cita.hora) : "");
+		return horaTexto ? `${fechaLegible(cita.fecha)} · ${horaTexto}` : fechaLegible(cita.fecha);
+	}
 	if (atencionMs > 0) {
 		return new Date(atencionMs).toLocaleString("es-VE", {
 			day: "2-digit",
@@ -5229,8 +5303,7 @@ function formatearFechaHoraAtencion(cita, atencionMs) {
 			hour12: true
 		});
 	}
-	const horaRango = cita.horaFin ? `${cita.hora} – ${cita.horaFin}` : (cita.hora || "");
-	return `${fechaLegible(cita.fecha)} ${horaRango}`.trim();
+	return "Fecha sin registro";
 }
 
 function calcularEstadoGarantia(atencionMs) {
@@ -5677,4 +5750,469 @@ for (const botonFiltro of garantiasFiltrosBotones) {
 
 if (exportarEstadisticasBtn) {
 	exportarEstadisticasBtn.addEventListener("click", exportarEstadisticasXlsx);
+}
+
+// === CATÁLOGO Y ÁLBUM DE DISEÑOS ===
+const SERVICIOS_CATALOGO = [
+	"Manicure",
+	"Nivelación",
+	"Softgel",
+	"Jelly",
+	"Dual",
+	"Acrílico",
+	"Pedicure",
+	"Quiropedia",
+	"Láser"
+];
+const LIMITE_LOTE_CATALOGO = 20;
+const LIMITE_RESPALDO_FIRESTORE_CATALOGO = 35;
+const catalogoDisenosRef = collection(db, "catalogo_disenos");
+const imgbbConfigRef = doc(db, "config_privada", "imgbb");
+
+const catalogoImgbbForm = document.getElementById("catalogo-imgbb-form");
+const catalogoImgbbKeyInput = document.getElementById("catalogo-imgbb-key");
+const catalogoImgbbEstado = document.getElementById("catalogo-imgbb-estado");
+const catalogoCargaMensaje = document.getElementById("catalogo-carga-mensaje");
+const catalogoLoteForm = document.getElementById("catalogo-lote-form");
+const catalogoLoteServicio = document.getElementById("catalogo-lote-servicio");
+const catalogoLoteArchivos = document.getElementById("catalogo-lote-archivos");
+const catalogoLoteProgreso = document.getElementById("catalogo-lote-progreso");
+const catalogoLoteEstado = document.getElementById("catalogo-lote-estado");
+const catalogoLoteBtn = document.getElementById("catalogo-lote-btn");
+const catalogoUrlsForm = document.getElementById("catalogo-urls-form");
+const catalogoUrlsServicio = document.getElementById("catalogo-urls-servicio");
+const catalogoUrlsInput = document.getElementById("catalogo-urls-input");
+const catalogoUrlsBtn = document.getElementById("catalogo-urls-btn");
+const catalogoAdminFiltroServicio = document.getElementById("catalogo-admin-filtro-servicio");
+const catalogoAdminGrid = document.getElementById("catalogo-admin-grid");
+const catalogoAdminVacio = document.getElementById("catalogo-admin-vacio");
+const catalogoAdminResumen = document.getElementById("catalogo-admin-resumen");
+
+let catalogoDisenos = [];
+let cancelarCatalogo = null;
+let imgbbApiKey = "";
+let subidaCatalogoEnCurso = false;
+
+function actualizarEstadoImgBB() {
+	if (!catalogoImgbbEstado) return;
+	if (imgbbApiKey) {
+		catalogoImgbbEstado.textContent = "✅ API Key de ImgBB configurada (subida externa activa).";
+		catalogoImgbbEstado.classList.remove("es-error");
+	} else {
+		catalogoImgbbEstado.textContent = `Sin API Key: modo respaldo Firestore (máx. ${LIMITE_RESPALDO_FIRESTORE_CATALOGO} diseños).`;
+		catalogoImgbbEstado.classList.remove("es-error");
+	}
+}
+
+async function cargarConfigImgBB() {
+	if (!esAdministradora()) return;
+	try {
+		const snap = await getDoc(imgbbConfigRef);
+		imgbbApiKey = snap.exists() && typeof snap.data().apiKey === "string"
+			? snap.data().apiKey.trim()
+			: "";
+		if (catalogoImgbbKeyInput) {
+			catalogoImgbbKeyInput.value = "";
+			catalogoImgbbKeyInput.placeholder = imgbbApiKey
+				? "API Key guardada (escribe una nueva para reemplazar)"
+				: "Pega tu API Key de ImgBB";
+		}
+		actualizarEstadoImgBB();
+	} catch (error) {
+		console.error("No se pudo cargar la configuración de ImgBB.", error);
+		if (catalogoImgbbEstado) {
+			catalogoImgbbEstado.textContent = "No se pudo consultar config_privada/imgbb.";
+			catalogoImgbbEstado.classList.add("es-error");
+		}
+	}
+}
+
+if (catalogoImgbbForm) {
+	catalogoImgbbForm.addEventListener("submit", async (evento) => {
+		evento.preventDefault();
+		const sesion = validarSesionAdmin();
+		if (!sesion.ok) {
+			catalogoImgbbEstado.textContent = sesion.mensaje;
+			catalogoImgbbEstado.classList.add("es-error");
+			return;
+		}
+		const nuevaKey = (catalogoImgbbKeyInput?.value || "").trim();
+		if (!nuevaKey) {
+			catalogoImgbbEstado.textContent = "Ingresa una API Key válida de ImgBB.";
+			catalogoImgbbEstado.classList.add("es-error");
+			return;
+		}
+		try {
+			await setDoc(imgbbConfigRef, {
+				apiKey: nuevaKey,
+				actualizadaEn: serverTimestamp()
+			}, { merge: true });
+			imgbbApiKey = nuevaKey;
+			catalogoImgbbKeyInput.value = "";
+			catalogoImgbbKeyInput.placeholder = "API Key guardada (escribe una nueva para reemplazar)";
+			actualizarEstadoImgBB();
+		} catch (error) {
+			console.error("No se pudo guardar la API Key de ImgBB.", error);
+			catalogoImgbbEstado.textContent = mensajePermisoDenegadoCita(error, "guardar la API Key de ImgBB");
+			catalogoImgbbEstado.classList.add("es-error");
+		}
+	});
+}
+
+function comprimirImagenCatalogo(archivo, maxAncho = 900, calidad = 0.78) {
+	return new Promise((resolve, reject) => {
+		if (!archivo || !archivo.type.startsWith("image/")) {
+			reject(new Error("Selecciona solo archivos de imagen válidos."));
+			return;
+		}
+		const url = URL.createObjectURL(archivo);
+		const imagen = new Image();
+		imagen.onload = () => {
+			try {
+				let ancho = imagen.naturalWidth || imagen.width;
+				let alto = imagen.naturalHeight || imagen.height;
+				if (!ancho || !alto) {
+					reject(new Error("No se pudieron leer las dimensiones de la imagen."));
+					return;
+				}
+				if (ancho > maxAncho) {
+					alto = Math.max(1, Math.round((alto * maxAncho) / ancho));
+					ancho = maxAncho;
+				}
+				const canvas = document.createElement("canvas");
+				canvas.width = ancho;
+				canvas.height = alto;
+				const ctx = canvas.getContext("2d");
+				if (!ctx) {
+					reject(new Error("No se pudo inicializar el lienzo de compresión."));
+					return;
+				}
+				ctx.drawImage(imagen, 0, 0, ancho, alto);
+				let dataUrl = canvas.toDataURL("image/webp", calidad);
+				if (!dataUrl.startsWith("data:image/webp")) {
+					dataUrl = canvas.toDataURL("image/jpeg", calidad);
+				}
+				resolve(dataUrl);
+			} catch (error) {
+				reject(error);
+			} finally {
+				URL.revokeObjectURL(url);
+			}
+		};
+		imagen.onerror = () => {
+			URL.revokeObjectURL(url);
+			reject(new Error(`No se pudo cargar la imagen ${archivo.name || ""}.`));
+		};
+		imagen.src = url;
+	});
+}
+
+async function subirImagenAImgBB(dataUrl, nombre) {
+	const base64Puro = dataUrl.split(",")[1] || "";
+	const formData = new FormData();
+	formData.append("image", base64Puro);
+	if (nombre) formData.append("name", nombre);
+	const respuesta = await fetch(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(imgbbApiKey)}`, {
+		method: "POST",
+		body: formData
+	});
+	if (!respuesta.ok) {
+		throw new Error(`ImgBB respondió con error (${respuesta.status}).`);
+	}
+	const json = await respuesta.json();
+	const urlFinal = json?.data?.display_url || json?.data?.url;
+	if (!json?.success || !urlFinal) {
+		throw new Error(json?.error?.message || "ImgBB no devolvió una URL válida.");
+	}
+	return urlFinal;
+}
+
+if (catalogoLoteForm) {
+	catalogoLoteForm.addEventListener("submit", async (evento) => {
+		evento.preventDefault();
+		if (subidaCatalogoEnCurso) return;
+		const sesion = validarSesionAdmin();
+		if (!sesion.ok) {
+			catalogoCargaMensaje.textContent = sesion.mensaje;
+			catalogoCargaMensaje.classList.add("es-error");
+			return;
+		}
+		const archivos = [...(catalogoLoteArchivos?.files || [])];
+		if (!archivos.length) {
+			catalogoCargaMensaje.textContent = "Selecciona al menos una imagen para subir.";
+			catalogoCargaMensaje.classList.add("es-error");
+			return;
+		}
+		if (archivos.length > LIMITE_LOTE_CATALOGO) {
+			catalogoCargaMensaje.textContent = `Puedes subir hasta ${LIMITE_LOTE_CATALOGO} fotos por tanda (seleccionaste ${archivos.length}).`;
+			catalogoCargaMensaje.classList.add("es-error");
+			return;
+		}
+		if (!imgbbApiKey && (catalogoDisenos.length + archivos.length) > LIMITE_RESPALDO_FIRESTORE_CATALOGO) {
+			catalogoCargaMensaje.textContent = `Sin API Key de ImgBB el respaldo en Firestore tiene un tope de ${LIMITE_RESPALDO_FIRESTORE_CATALOGO} diseños. Configura ImgBB o elimina diseños anteriores.`;
+			catalogoCargaMensaje.classList.add("es-error");
+			return;
+		}
+
+		subidaCatalogoEnCurso = true;
+		catalogoLoteBtn.disabled = true;
+		catalogoLoteProgreso.hidden = false;
+		catalogoLoteProgreso.value = 0;
+		catalogoCargaMensaje.textContent = "";
+		catalogoCargaMensaje.classList.remove("es-error");
+
+		const servicio = catalogoLoteServicio?.value || "Softgel";
+		let subidas = 0;
+		let fallidas = 0;
+		try {
+			for (let indice = 0; indice < archivos.length; indice += 1) {
+				const archivo = archivos[indice];
+				const nombreBase = (archivo.name || "").replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim() || `Diseño ${servicio}`;
+				catalogoLoteEstado.textContent = `Procesando ${indice + 1} de ${archivos.length}: ${archivo.name}`;
+				try {
+					const dataUrl = imgbbApiKey
+						? await comprimirImagenCatalogo(archivo, 900, 0.78)
+						: await comprimirImagenCatalogo(archivo, 600, 0.68);
+					const urlImagen = imgbbApiKey
+						? await subirImagenAImgBB(dataUrl, nombreBase)
+						: dataUrl;
+					await addDoc(catalogoDisenosRef, {
+						nombre: nombreBase.slice(0, 80),
+						servicio,
+						urlImagen,
+						urlVideo: "",
+						visible: true,
+						origen: imgbbApiKey ? "imgbb" : "firestore",
+						creadoEn: serverTimestamp(),
+						actualizadoEn: serverTimestamp()
+					});
+					subidas += 1;
+				} catch (error) {
+					console.error("Error al subir diseño:", archivo.name, error);
+					fallidas += 1;
+				}
+				catalogoLoteProgreso.value = Math.round(((indice + 1) / archivos.length) * 100);
+			}
+			catalogoLoteArchivos.value = "";
+			catalogoLoteEstado.textContent = `Completado: ${subidas} subidas${fallidas ? `, ${fallidas} con error` : ""}.`;
+			catalogoCargaMensaje.textContent = subidas
+				? `✅ Se agregaron ${subidas} ${subidas === 1 ? "diseño" : "diseños"} al catálogo.`
+				: "No se pudo subir ninguna imagen.";
+			catalogoCargaMensaje.classList.toggle("es-error", subidas === 0);
+		} finally {
+			subidaCatalogoEnCurso = false;
+			catalogoLoteBtn.disabled = false;
+		}
+	});
+}
+
+if (catalogoUrlsForm) {
+	catalogoUrlsForm.addEventListener("submit", async (evento) => {
+		evento.preventDefault();
+		const sesion = validarSesionAdmin();
+		if (!sesion.ok) {
+			catalogoCargaMensaje.textContent = sesion.mensaje;
+			catalogoCargaMensaje.classList.add("es-error");
+			return;
+		}
+		const lineas = (catalogoUrlsInput?.value || "")
+			.split(/\r?\n/)
+			.map((l) => l.trim())
+			.filter(Boolean);
+		if (!lineas.length) {
+			catalogoCargaMensaje.textContent = "Pega al menos un enlace directo de imagen.";
+			catalogoCargaMensaje.classList.add("es-error");
+			return;
+		}
+		const urlsValidas = lineas.filter((u) => /^https?:\/\/.+/i.test(u));
+		if (!urlsValidas.length) {
+			catalogoCargaMensaje.textContent = "Ningún enlace tiene formato http(s):// válido.";
+			catalogoCargaMensaje.classList.add("es-error");
+			return;
+		}
+		catalogoUrlsBtn.disabled = true;
+		const servicio = catalogoUrlsServicio?.value || "Softgel";
+		try {
+			const batch = writeBatch(db);
+			urlsValidas.forEach((urlImagen, idx) => {
+				const ref = doc(catalogoDisenosRef);
+				batch.set(ref, {
+					nombre: `Diseño ${servicio} #${catalogoDisenos.length + idx + 1}`,
+					servicio,
+					urlImagen,
+					urlVideo: "",
+					visible: true,
+					origen: "enlace",
+					creadoEn: serverTimestamp(),
+					actualizadoEn: serverTimestamp()
+				});
+			});
+			await batch.commit();
+			catalogoUrlsInput.value = "";
+			catalogoCargaMensaje.textContent = `✅ Se importaron ${urlsValidas.length} ${urlsValidas.length === 1 ? "enlace" : "enlaces"} al catálogo.`;
+			catalogoCargaMensaje.classList.remove("es-error");
+		} catch (error) {
+			console.error("No se pudieron importar los enlaces.", error);
+			catalogoCargaMensaje.textContent = mensajePermisoDenegadoCita(error, "importar enlaces al catálogo");
+			catalogoCargaMensaje.classList.add("es-error");
+		} finally {
+			catalogoUrlsBtn.disabled = false;
+		}
+	});
+}
+
+function renderizarCatalogoAdmin() {
+	if (!catalogoAdminGrid || !catalogoAdminVacio) return;
+	const filtroServicio = catalogoAdminFiltroServicio?.value || "";
+	const filtrados = catalogoDisenos.filter((item) =>
+		!filtroServicio || item.servicio === filtroServicio
+	);
+
+	if (catalogoAdminResumen) {
+		const visibles = catalogoDisenos.filter((d) => d.visible !== false).length;
+		catalogoAdminResumen.textContent = `${catalogoDisenos.length} ${catalogoDisenos.length === 1 ? "diseño" : "diseños"} (${visibles} visibles en vitrina)`;
+	}
+
+	catalogoAdminGrid.replaceChildren();
+	if (!filtrados.length) {
+		catalogoAdminVacio.textContent = catalogoDisenos.length
+			? "No hay diseños para el servicio seleccionado."
+			: "Todavía no hay diseños en el catálogo.";
+		catalogoAdminVacio.hidden = false;
+		return;
+	}
+	catalogoAdminVacio.hidden = true;
+
+	for (const item of filtrados) {
+		const card = document.createElement("article");
+		card.className = `catalogo-admin-card${item.visible === false ? " esta-oculto" : ""}`;
+
+		const img = document.createElement("img");
+		img.className = "catalogo-admin-img";
+		img.src = item.urlImagen || "";
+		img.alt = item.nombre || "Diseño MayNails";
+		img.loading = "lazy";
+
+		const cuerpo = document.createElement("div");
+		cuerpo.className = "catalogo-admin-cuerpo";
+
+		const inputNombre = document.createElement("input");
+		inputNombre.type = "text";
+		inputNombre.maxLength = 80;
+		inputNombre.value = item.nombre || "";
+		inputNombre.placeholder = "Nombre del diseño";
+		inputNombre.setAttribute("aria-label", "Nombre del diseño");
+
+		const selectServicio = document.createElement("select");
+		selectServicio.setAttribute("aria-label", "Servicio vinculado");
+		for (const srv of SERVICIOS_CATALOGO) {
+			selectServicio.add(new Option(srv, srv));
+		}
+		selectServicio.value = SERVICIOS_CATALOGO.includes(item.servicio) ? item.servicio : "Softgel";
+
+		const inputVideo = document.createElement("input");
+		inputVideo.type = "url";
+		inputVideo.value = item.urlVideo || "";
+		inputVideo.placeholder = "Enlace de video Reel/TikTok/Short (opcional)";
+		inputVideo.setAttribute("aria-label", "Enlace de video");
+
+		const toggleLabel = document.createElement("label");
+		toggleLabel.className = "catalogo-admin-visible";
+		const checkVisible = document.createElement("input");
+		checkVisible.type = "checkbox";
+		checkVisible.checked = item.visible !== false;
+		const textoVisible = document.createElement("span");
+		textoVisible.textContent = checkVisible.checked ? "Visible en vitrina" : "Oculto";
+		checkVisible.addEventListener("change", () => {
+			textoVisible.textContent = checkVisible.checked ? "Visible en vitrina" : "Oculto";
+		});
+		toggleLabel.append(checkVisible, textoVisible);
+
+		const acciones = document.createElement("div");
+		acciones.className = "catalogo-admin-acciones";
+
+		const btnGuardar = document.createElement("button");
+		btnGuardar.type = "button";
+		btnGuardar.className = "caja-exportar";
+		btnGuardar.textContent = "Guardar";
+		btnGuardar.addEventListener("click", async () => {
+			const sesion = validarSesionAdmin();
+			if (!sesion.ok) {
+				catalogoCargaMensaje.textContent = sesion.mensaje;
+				catalogoCargaMensaje.classList.add("es-error");
+				return;
+			}
+			btnGuardar.disabled = true;
+			btnGuardar.textContent = "Guardando…";
+			try {
+				await updateDoc(doc(db, "catalogo_disenos", item.id), {
+					nombre: inputNombre.value.trim() || `Diseño ${selectServicio.value}`,
+					servicio: selectServicio.value,
+					urlVideo: inputVideo.value.trim(),
+					visible: checkVisible.checked,
+					actualizadoEn: serverTimestamp()
+				});
+				btnGuardar.textContent = "✓ Guardado";
+				window.setTimeout(() => {
+					btnGuardar.textContent = "Guardar";
+					btnGuardar.disabled = false;
+				}, 1500);
+			} catch (error) {
+				console.error("No se pudo actualizar el diseño.", error);
+				btnGuardar.textContent = "Guardar";
+				btnGuardar.disabled = false;
+				catalogoCargaMensaje.textContent = mensajePermisoDenegadoCita(error, "actualizar el diseño");
+				catalogoCargaMensaje.classList.add("es-error");
+			}
+		});
+
+		const btnEliminar = document.createElement("button");
+		btnEliminar.type = "button";
+		btnEliminar.className = "caja-cita-eliminar";
+		btnEliminar.textContent = "Eliminar";
+		btnEliminar.addEventListener("click", async () => {
+			const sesion = validarSesionAdmin();
+			if (!sesion.ok) {
+				catalogoCargaMensaje.textContent = sesion.mensaje;
+				catalogoCargaMensaje.classList.add("es-error");
+				return;
+			}
+			if (!window.confirm(`¿Eliminar el diseño "${inputNombre.value || item.nombre}" del catálogo?`)) return;
+			btnEliminar.disabled = true;
+			try {
+				await deleteDoc(doc(db, "catalogo_disenos", item.id));
+			} catch (error) {
+				console.error("No se pudo eliminar el diseño.", error);
+				btnEliminar.disabled = false;
+				catalogoCargaMensaje.textContent = mensajePermisoDenegadoCita(error, "eliminar el diseño");
+				catalogoCargaMensaje.classList.add("es-error");
+			}
+		});
+
+		acciones.append(btnGuardar, btnEliminar);
+		cuerpo.append(inputNombre, selectServicio, inputVideo, toggleLabel, acciones);
+		card.append(img, cuerpo);
+		catalogoAdminGrid.append(card);
+	}
+}
+
+function escucharCatalogoDisenos(usuario) {
+	if (cancelarCatalogo) cancelarCatalogo();
+	cancelarCatalogo = onSnapshot(catalogoDisenosRef, (snapshot) => {
+		if (!usuarioActual || usuarioActual.uid !== usuario.uid) return;
+		catalogoDisenos = snapshot.docs
+			.map((documento) => ({ id: documento.id, ...documento.data() }))
+			.sort((a, b) => timestampMs(b.creadoEn) - timestampMs(a.creadoEn));
+		renderizarCatalogoAdmin();
+	}, (error) => {
+		console.error("No se pudo escuchar catalogo_disenos.", error);
+		if (catalogoCargaMensaje) {
+			catalogoCargaMensaje.textContent = "No se pudo cargar el catálogo desde Firestore.";
+			catalogoCargaMensaje.classList.add("es-error");
+		}
+	});
+}
+
+if (catalogoAdminFiltroServicio) {
+	catalogoAdminFiltroServicio.addEventListener("change", renderizarCatalogoAdmin);
 }

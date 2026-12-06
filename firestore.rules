@@ -296,5 +296,14 @@ service cloud.firestore {
         );
       allow update, delete: if esAdmin();
     }
+
+    match /catalogo_disenos/{disenoId} {
+      allow read: if true;
+      allow write: if esAdmin();
+    }
+
+    match /config_privada/{docId} {
+      allow read, write: if esAdmin();
+    }
   }
 }

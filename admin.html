@@ -46,6 +46,7 @@
 				<button id="tab-estadisticas" class="admin-pestana" type="button" role="tab" aria-selected="false" aria-controls="panel-estadisticas" tabindex="-1">Estadísticas</button>
 				<button id="tab-agenda" class="admin-pestana" type="button" role="tab" aria-selected="false" aria-controls="panel-agenda" tabindex="-1">Agenda / Citas</button>
 				<button id="tab-club" class="admin-pestana" type="button" role="tab" aria-selected="false" aria-controls="panel-club" tabindex="-1">Gestión Club MayNails</button>
+				<button id="tab-catalogo" class="admin-pestana" type="button" role="tab" aria-selected="false" aria-controls="panel-catalogo" tabindex="-1">Catálogo y Diseños</button>
 			</nav>
 			<div id="panel-caja" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-caja">
 			<nav class="inventario-subpestanas caja-subpestanas" aria-label="Vistas de Caja y Contabilidad" role="tablist">
@@ -897,6 +898,109 @@
 						</form>
 					</div>
 				</article>
+			</section>
+
+			<section id="panel-catalogo" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-catalogo" hidden>
+				<section class="caja-panel" aria-labelledby="catalogo-imgbb-titulo">
+					<div class="caja-panel-cabecera">
+						<div>
+							<span class="tag">Almacenamiento externo</span>
+							<h2 id="catalogo-imgbb-titulo">Configuración de ImgBB</h2>
+						</div>
+						<p id="catalogo-imgbb-estado" class="agenda-mensaje" role="status" aria-live="polite"></p>
+					</div>
+					<form id="catalogo-imgbb-form" class="catalogo-imgbb-form">
+						<label class="catalogo-campo-grow" for="catalogo-imgbb-key">API Key de ImgBB (guardada en <code>config_privada/imgbb</code>)
+							<input id="catalogo-imgbb-key" name="apiKey" type="password" autocomplete="off" placeholder="Pega tu API Key de ImgBB">
+						</label>
+						<button id="catalogo-imgbb-guardar" class="caja-exportar" type="submit">Guardar API Key</button>
+					</form>
+				</section>
+
+				<section class="caja-panel" aria-labelledby="catalogo-carga-titulo">
+					<div class="caja-panel-cabecera">
+						<div>
+							<span class="tag">Catálogo y Álbum de Diseños</span>
+							<h2 id="catalogo-carga-titulo">Agregar diseños al álbum</h2>
+						</div>
+						<p id="catalogo-carga-mensaje" class="agenda-mensaje" role="status" aria-live="polite"></p>
+					</div>
+					<div class="catalogo-carga-grid">
+						<form id="catalogo-lote-form" class="catalogo-carga-bloque">
+							<h3>Subida en lote desde el dispositivo</h3>
+							<p class="catalogo-ayuda">Máximo 20 fotos por tanda. Con ImgBB se suben automáticamente; sin API Key se guardan comprimidas en Firestore (tope de 35 diseños).</p>
+							<label for="catalogo-lote-servicio">Servicio / categoría por defecto
+								<select id="catalogo-lote-servicio" name="servicio">
+									<option value="Manicure">Manicure</option>
+									<option value="Nivelación">Nivelación</option>
+									<option value="Softgel" selected>Softgel</option>
+									<option value="Jelly">Jelly</option>
+									<option value="Dual">Dual</option>
+									<option value="Acrílico">Acrílico</option>
+									<option value="Pedicure">Pedicure</option>
+									<option value="Quiropedia">Quiropedia</option>
+									<option value="Láser">Láser</option>
+								</select>
+							</label>
+							<label for="catalogo-lote-archivos">Seleccionar imágenes (hasta 20)
+								<input id="catalogo-lote-archivos" name="archivos" type="file" multiple accept="image/*">
+							</label>
+							<progress id="catalogo-lote-progreso" class="catalogo-progreso" max="100" value="0" hidden></progress>
+							<p id="catalogo-lote-estado" class="catalogo-estado-texto" role="status" aria-live="polite"></p>
+							<button id="catalogo-lote-btn" class="caja-exportar agenda-atendida-rapida" type="submit">Subir fotos seleccionadas</button>
+						</form>
+
+						<form id="catalogo-urls-form" class="catalogo-carga-bloque">
+							<h3>Importación rápida por enlaces directos</h3>
+							<p class="catalogo-ayuda">Pega múltiples URLs directas de imagen (ej. <code>https://i.ibb.co/...</code>), una por línea.</p>
+							<label for="catalogo-urls-servicio">Servicio / categoría por defecto
+								<select id="catalogo-urls-servicio" name="servicio">
+									<option value="Manicure">Manicure</option>
+									<option value="Nivelación">Nivelación</option>
+									<option value="Softgel" selected>Softgel</option>
+									<option value="Jelly">Jelly</option>
+									<option value="Dual">Dual</option>
+									<option value="Acrílico">Acrílico</option>
+									<option value="Pedicure">Pedicure</option>
+									<option value="Quiropedia">Quiropedia</option>
+									<option value="Láser">Láser</option>
+								</select>
+							</label>
+							<label for="catalogo-urls-input">Enlaces directos (uno por línea)
+								<textarea id="catalogo-urls-input" name="urls" rows="4" placeholder="https://i.ibb.co/ejemplo1/diseno.jpg&#10;https://i.ibb.co/ejemplo2/diseno.jpg"></textarea>
+							</label>
+							<button id="catalogo-urls-btn" class="caja-exportar" type="submit">Importar enlaces</button>
+						</form>
+					</div>
+				</section>
+
+				<section class="caja-panel" aria-labelledby="catalogo-album-titulo">
+					<div class="caja-panel-cabecera">
+						<div>
+							<span class="tag">Vitrina editable</span>
+							<h2 id="catalogo-album-titulo">Álbum de diseños</h2>
+						</div>
+						<p id="catalogo-admin-resumen" class="agenda-mensaje" role="status" aria-live="polite"></p>
+					</div>
+					<div class="catalogo-admin-filtros">
+						<label for="catalogo-admin-filtro-servicio">Filtrar por servicio
+							<select id="catalogo-admin-filtro-servicio">
+								<option value="">Todos los servicios</option>
+								<option value="Manicure">Manicure</option>
+								<option value="Nivelación">Nivelación</option>
+								<option value="Softgel">Softgel</option>
+								<option value="Jelly">Jelly</option>
+								<option value="Dual">Dual</option>
+								<option value="Acrílico">Acrílico</option>
+								<option value="Pedicure">Pedicure</option>
+								<option value="Quiropedia">Quiropedia</option>
+								<option value="Láser">Láser</option>
+							</select>
+						</label>
+					</div>
+					<div id="catalogo-admin-grid" class="catalogo-admin-grid"></div>
+					<p id="catalogo-admin-vacio" class="caja-vacio">Todavía no hay diseños en el catálogo.</p>
+				</section>
 			</section>
 		</section>
 	</main>

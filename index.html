@@ -27,6 +27,25 @@
 			<p>Regálate una pausa y disfruta de un cuidado dedicado para tus manos y tus pies.</p>
 			<a class="boton" href="agenda.html">Reserva tu cita</a>
 		</div></section>
+		<section class="catalogo-publico" id="catalogo" aria-labelledby="catalogo-publico-titulo">
+			<div class="catalogo-publico-encabezado">
+				<span class="tag">Inspiración real</span>
+				<h2 id="catalogo-publico-titulo">Catálogo de diseños</h2>
+				<p class="descripcion">Explora nuestras técnicas y estilos reales. Toca cualquier diseño para verlo en detalle o agendar ese servicio.</p>
+			</div>
+
+			<div class="catalogo-tecnicas-bloque" aria-label="Técnicas y servicios ilustrados">
+				<h3 class="catalogo-subtitulo">Servicios y técnicas</h3>
+				<div id="catalogo-servicios-vitrina" class="catalogo-servicios-vitrina"></div>
+			</div>
+
+			<div id="catalogo-filtros" class="catalogo-filtros" role="group" aria-label="Filtrar diseños por servicio"></div>
+			<p id="catalogo-publico-estado" class="catalogo-publico-estado" role="status" aria-live="polite">Cargando diseños…</p>
+			<div id="catalogo-publico-grid" class="catalogo-publico-grid"></div>
+			<p class="catalogo-album-pie">
+				<a href="https://ibb.co/album/RkFyKs" target="_blank" rel="noopener noreferrer">Ver álbum completo</a>
+			</p>
+		</section>
 		<section class="club-invitacion" aria-labelledby="club-titulo">
 			<div class="club-invitacion-contenido">
 				<span class="tag">Un mimo en cada visita</span>
@@ -39,5 +58,246 @@
 		</section>
 	</main>
 	<footer>© 2026 MayNails · Manicura, pedicure y quiropedia</footer>
+
+	<dialog id="catalogo-visor-modal" class="catalogo-visor-modal" aria-labelledby="catalogo-visor-titulo">
+		<div class="catalogo-visor-contenido">
+			<div class="catalogo-visor-cabecera">
+				<div>
+					<span id="catalogo-visor-servicio" class="tag"></span>
+					<h3 id="catalogo-visor-titulo"></h3>
+				</div>
+				<button id="catalogo-visor-cerrar" class="admin-modal-cerrar" type="button" aria-label="Cerrar visor">×</button>
+			</div>
+			<img id="catalogo-visor-img" class="catalogo-visor-img" alt="Diseño de uñas MayNails">
+			<div class="catalogo-visor-acciones">
+				<a id="catalogo-visor-video" class="caja-exportar" href="#" target="_blank" rel="noopener noreferrer" hidden>Ver video</a>
+				<a id="catalogo-visor-agendar" class="boton" href="agenda.html">Agendar este estilo</a>
+			</div>
+		</div>
+	</dialog>
+
+	<script type="module">
+		import { db } from "./firebase-config.js";
+		import {
+			collection,
+			getDocs,
+			query,
+			where
+		} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+		const SERVICIOS = [
+			"Manicure",
+			"Nivelación",
+			"Softgel",
+			"Jelly",
+			"Dual",
+			"Acrílico",
+			"Pedicure",
+			"Quiropedia",
+			"Láser"
+		];
+
+		const serviciosVitrina = document.getElementById("catalogo-servicios-vitrina");
+		const filtrosContenedor = document.getElementById("catalogo-filtros");
+		const estadoContenedor = document.getElementById("catalogo-publico-estado");
+		const gridContenedor = document.getElementById("catalogo-publico-grid");
+		const visorModal = document.getElementById("catalogo-visor-modal");
+		const visorServicio = document.getElementById("catalogo-visor-servicio");
+		const visorTitulo = document.getElementById("catalogo-visor-titulo");
+		const visorImg = document.getElementById("catalogo-visor-img");
+		const visorVideo = document.getElementById("catalogo-visor-video");
+		const visorAgendar = document.getElementById("catalogo-visor-agendar");
+		const visorCerrar = document.getElementById("catalogo-visor-cerrar");
+
+		let disenosActivos = [];
+		let categoriaActual = "Todas";
+
+		function timestampMs(ts) {
+			return ts && typeof ts.toMillis === "function" ? ts.toMillis() : 0;
+		}
+
+		function urlAgendaServicio(servicio) {
+			return `agenda.html?servicio=${encodeURIComponent(servicio || "")}`;
+		}
+
+		function abrirVisor(diseno) {
+			if (!visorModal) return;
+			visorServicio.textContent = diseno.servicio || "Servicio MayNails";
+			visorTitulo.textContent = diseno.nombre || "Diseño MayNails";
+			visorImg.src = diseno.urlImagen || "";
+			visorImg.alt = diseno.nombre || "Diseño MayNails";
+			visorAgendar.href = urlAgendaServicio(diseno.servicio);
+			if (diseno.urlVideo) {
+				visorVideo.href = diseno.urlVideo;
+				visorVideo.hidden = false;
+			} else {
+				visorVideo.hidden = true;
+				visorVideo.removeAttribute("href");
+			}
+			visorModal.showModal();
+		}
+
+		if (visorCerrar) {
+			visorCerrar.addEventListener("click", () => visorModal.close());
+		}
+		if (visorModal) {
+			visorModal.addEventListener("click", (e) => {
+				if (e.target === visorModal) visorModal.close();
+			});
+		}
+
+		function renderizarServiciosVinculados() {
+			if (!serviciosVitrina) return;
+			serviciosVitrina.replaceChildren();
+			for (const servicio of SERVICIOS) {
+				const fotosServicio = disenosActivos.filter((d) => d.servicio === servicio);
+				const primera = fotosServicio[0] || null;
+				const card = document.createElement("button");
+				card.type = "button";
+				card.className = `catalogo-servicio-card${categoriaActual === servicio ? " is-active" : ""}`;
+				card.addEventListener("click", () => {
+					categoriaActual = categoriaActual === servicio ? "Todas" : servicio;
+					renderizarFiltros();
+					renderizarServiciosVinculados();
+					renderizarCatalogo();
+					gridContenedor?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+				});
+
+				if (primera?.urlImagen) {
+					const img = document.createElement("img");
+					img.className = "catalogo-servicio-thumb";
+					img.src = primera.urlImagen;
+					img.alt = `${servicio} · MayNails`;
+					img.loading = "lazy";
+					card.append(img);
+				} else {
+					const placeholder = document.createElement("span");
+					placeholder.className = "catalogo-servicio-placeholder";
+					placeholder.setAttribute("aria-hidden", "true");
+					placeholder.textContent = "✦";
+					card.append(placeholder);
+				}
+
+				const texto = document.createElement("div");
+				texto.className = "catalogo-servicio-meta";
+				const titulo = document.createElement("strong");
+				titulo.textContent = servicio;
+				const conteo = document.createElement("span");
+				conteo.textContent = fotosServicio.length
+					? `${fotosServicio.length} ${fotosServicio.length === 1 ? "diseño" : "diseños"}`
+					: "Ver servicio";
+				texto.append(titulo, conteo);
+				card.append(texto);
+				serviciosVitrina.append(card);
+			}
+		}
+
+		function renderizarFiltros() {
+			if (!filtrosContenedor) return;
+			filtrosContenedor.replaceChildren();
+			const categoriasDisponibles = ["Todas", ...SERVICIOS.filter((s) => disenosActivos.some((d) => d.servicio === s))];
+			for (const cat of categoriasDisponibles) {
+				const btn = document.createElement("button");
+				btn.type = "button";
+				btn.className = `garantia-filtro-btn${categoriaActual === cat ? " is-active" : ""}`;
+				btn.setAttribute("aria-pressed", String(categoriaActual === cat));
+				btn.textContent = cat;
+				btn.addEventListener("click", () => {
+					categoriaActual = cat;
+					renderizarFiltros();
+					renderizarServiciosVinculados();
+					renderizarCatalogo();
+				});
+				filtrosContenedor.append(btn);
+			}
+		}
+
+		function renderizarCatalogo() {
+			if (!gridContenedor || !estadoContenedor) return;
+			const visibles = disenosActivos.filter((d) =>
+				categoriaActual === "Todas" || d.servicio === categoriaActual
+			);
+			gridContenedor.replaceChildren();
+
+			if (!disenosActivos.length) {
+				estadoContenedor.textContent = "Pronto publicaremos nuevos diseños en nuestro catálogo.";
+				return;
+			}
+			if (!visibles.length) {
+				estadoContenedor.textContent = `Aún no hay diseños publicados en ${categoriaActual}.`;
+				return;
+			}
+			estadoContenedor.textContent = `${visibles.length} ${visibles.length === 1 ? "diseño disponible" : "diseños disponibles"}${categoriaActual !== "Todas" ? ` en ${categoriaActual}` : ""}`;
+
+			for (const diseno of visibles) {
+				const card = document.createElement("article");
+				card.className = "catalogo-publico-card";
+
+				const btnImg = document.createElement("button");
+				btnImg.type = "button";
+				btnImg.className = "catalogo-publico-img-btn";
+				btnImg.setAttribute("aria-label", `Ampliar diseño ${diseno.nombre || ""}`);
+				const img = document.createElement("img");
+				img.className = "catalogo-publico-img";
+				img.src = diseno.urlImagen || "";
+				img.alt = diseno.nombre || "Diseño MayNails";
+				img.loading = "lazy";
+				btnImg.append(img);
+				btnImg.addEventListener("click", () => abrirVisor(diseno));
+
+				const info = document.createElement("div");
+				info.className = "catalogo-publico-info";
+				const badge = document.createElement("span");
+				badge.className = "tag";
+				badge.textContent = diseno.servicio || "Servicio";
+				const titulo = document.createElement("h3");
+				titulo.textContent = diseno.nombre || "Diseño MayNails";
+
+				const acciones = document.createElement("div");
+				acciones.className = "catalogo-publico-acciones";
+
+				const btnAgendar = document.createElement("a");
+				btnAgendar.className = "boton catalogo-btn-agendar";
+				btnAgendar.href = urlAgendaServicio(diseno.servicio);
+				btnAgendar.textContent = "Agendar este estilo";
+				acciones.append(btnAgendar);
+
+				if (diseno.urlVideo) {
+					const btnVideo = document.createElement("a");
+					btnVideo.className = "caja-exportar catalogo-btn-video";
+					btnVideo.href = diseno.urlVideo;
+					btnVideo.target = "_blank";
+					btnVideo.rel = "noopener noreferrer";
+					btnVideo.textContent = "Ver video";
+					acciones.append(btnVideo);
+				}
+
+				info.append(badge, titulo, acciones);
+				card.append(btnImg, info);
+				gridContenedor.append(card);
+			}
+		}
+
+		async function cargarCatalogoPublico() {
+			try {
+				const consulta = query(collection(db, "catalogo_disenos"), where("visible", "==", true));
+				const snap = await getDocs(consulta);
+				disenosActivos = snap.docs
+					.map((d) => ({ id: d.id, ...d.data() }))
+					.filter((d) => typeof d.urlImagen === "string" && d.urlImagen)
+					.sort((a, b) => timestampMs(b.creadoEn) - timestampMs(a.creadoEn));
+				renderizarServiciosVinculados();
+				renderizarFiltros();
+				renderizarCatalogo();
+			} catch (error) {
+				console.error("No se pudo cargar el catálogo público.", error);
+				if (estadoContenedor) {
+					estadoContenedor.textContent = "No se pudo cargar el catálogo en este momento.";
+				}
+			}
+		}
+
+		cargarCatalogoPublico();
+	</script>
 </body>
 </html>
