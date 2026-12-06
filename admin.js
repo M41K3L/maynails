@@ -5042,9 +5042,11 @@ onAuthStateChanged(auth, (user) => {
 		if (catalogoAdminVacio) catalogoAdminVacio.hidden = false;
 		if (catalogoImgbbSection) catalogoImgbbSection.hidden = true;
 		if (adminMobileRail) {
-			adminMobileRail.classList.remove("is-visible", "is-expanded");
+			adminMobileRail.classList.remove("is-open");
 			adminMobileRail.setAttribute("aria-hidden", "true");
 		}
+		if (adminRailFab) adminRailFab.classList.remove("is-visible");
+		if (adminRailBackdrop) adminRailBackdrop.hidden = true;
 		tabla.replaceChildren();
 		agendaCitasLista.replaceChildren();
 		agendaCitasVacio.hidden = false;
@@ -6263,28 +6265,67 @@ if (catalogoAdminFiltroServicio) {
 	catalogoAdminFiltroServicio.addEventListener("change", renderizarCatalogoAdmin);
 }
 
-// === MINI-BARRA LATERAL MÓVIL ESTILO YOUTUBE ===
+// === MINI-BARRA LATERAL MÓVIL NO INVASIVA CON INTERSECTIONOBSERVER ===
 const adminMobileRail = document.getElementById("admin-mobile-rail");
-const adminRailToggle = document.getElementById("admin-rail-toggle");
+const adminRailFab = document.getElementById("admin-rail-fab");
+const adminRailBackdrop = document.getElementById("admin-rail-backdrop");
+const adminRailCerrar = document.getElementById("admin-rail-cerrar");
 const adminPestanasBar = document.querySelector(".admin-pestanas");
+let pestanasVisiblesEnViewport = true;
 
-function actualizarVisibilidadRailMovil() {
-	if (!adminMobileRail || !usuarioActual) return;
-	const esMovil = window.innerWidth <= 768;
-	const mostrar = esMovil && window.scrollY > 140;
-	adminMobileRail.classList.toggle("is-visible", mostrar);
-	adminMobileRail.setAttribute("aria-hidden", String(!mostrar));
-	if (!mostrar) {
-		adminMobileRail.classList.remove("is-expanded");
-		if (adminRailToggle) adminRailToggle.setAttribute("aria-expanded", "false");
-	}
+function abrirRailMovil() {
+	if (!adminMobileRail) return;
+	adminMobileRail.classList.add("is-open");
+	adminMobileRail.setAttribute("aria-hidden", "false");
+	if (adminRailBackdrop) adminRailBackdrop.hidden = false;
+	if (adminRailFab) adminRailFab.setAttribute("aria-expanded", "true");
 }
 
-if (adminRailToggle && adminMobileRail) {
-	adminRailToggle.addEventListener("click", () => {
-		const expandido = adminMobileRail.classList.toggle("is-expanded");
-		adminRailToggle.setAttribute("aria-expanded", String(expandido));
+function cerrarRailMovil() {
+	if (!adminMobileRail) return;
+	adminMobileRail.classList.remove("is-open");
+	adminMobileRail.setAttribute("aria-hidden", "true");
+	if (adminRailBackdrop) adminRailBackdrop.hidden = true;
+	if (adminRailFab) adminRailFab.setAttribute("aria-expanded", "false");
+}
+
+function sincronizarBotonFlotanteMovil() {
+	if (!adminRailFab) return;
+	const esMovil = window.innerWidth <= 768;
+	const mostrarFab = Boolean(usuarioActual) && esMovil && !pestanasVisiblesEnViewport;
+	adminRailFab.classList.toggle("is-visible", mostrarFab);
+	if (!mostrarFab) cerrarRailMovil();
+}
+
+if (adminPestanasBar && "IntersectionObserver" in window) {
+	const observerPestanas = new IntersectionObserver((entries) => {
+		for (const entry of entries) {
+			pestanasVisiblesEnViewport = entry.isIntersecting;
+			sincronizarBotonFlotanteMovil();
+		}
+	}, {
+		root: null,
+		threshold: 0
 	});
+	observerPestanas.observe(adminPestanasBar);
+}
+
+if (adminRailFab) {
+	adminRailFab.addEventListener("click", () => {
+		if (adminMobileRail?.classList.contains("is-open")) {
+			cerrarRailMovil();
+		} else {
+			abrirRailMovil();
+		}
+	});
+}
+
+if (adminRailCerrar) {
+	adminRailCerrar.addEventListener("click", cerrarRailMovil);
+}
+
+if (adminRailBackdrop) {
+	adminRailBackdrop.addEventListener("click", cerrarRailMovil);
 }
 
 for (const railBtn of document.querySelectorAll("[data-rail-tab]")) {
@@ -6292,10 +6333,7 @@ for (const railBtn of document.querySelectorAll("[data-rail-tab]")) {
 		const destino = railBtn.dataset.railTab;
 		if (!destino) return;
 		seleccionarPestana(destino);
-		if (adminMobileRail) {
-			adminMobileRail.classList.remove("is-expanded");
-			if (adminRailToggle) adminRailToggle.setAttribute("aria-expanded", "false");
-		}
+		cerrarRailMovil();
 		const targetEl = adminPestanasBar || app;
 		if (targetEl) {
 			targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -6305,5 +6343,4 @@ for (const railBtn of document.querySelectorAll("[data-rail-tab]")) {
 	});
 }
 
-window.addEventListener("scroll", actualizarVisibilidadRailMovil, { passive: true });
-window.addEventListener("resize", actualizarVisibilidadRailMovil, { passive: true });
+window.addEventListener("resize", sincronizarBotonFlotanteMovil, { passive: true });

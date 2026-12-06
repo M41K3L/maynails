@@ -37,10 +37,26 @@ const confirmacionWhatsapp = document.getElementById("confirmacion-whatsapp");
 const linkConfirmacionWhatsapp = document.getElementById("link-confirmacion-whatsapp");
 const submitButton = document.getElementById("reservar-cita");
 const EMAILS_CITAS_ENVIADOS_KEY = "maynails-correos-citas-enviados";
-const SERVICIOS_MANOS = new Set(["Manicure", "Nivelación", "Softgel", "Jelly", "Dual", "Acrílico"]);
-const SERVICIOS_PIES = new Set(["Pedicure", "Quiropedia", "Láser"]);
+const SERVICIOS_OFICIALES = [
+	{ nombre: "Manicure", zona: "manos", etiqueta: "Manicure" },
+	{ nombre: "Nivelación", zona: "manos", etiqueta: "Nivelación (técnica)" },
+	{ nombre: "Softgel", zona: "manos", etiqueta: "Softgel" },
+	{ nombre: "Jellytips", zona: "manos", etiqueta: "Jellytips" },
+	{ nombre: "Dual", zona: "manos", etiqueta: "Dual (técnica)" },
+	{ nombre: "Esculpido", zona: "manos", etiqueta: "Esculpido (técnica)" },
+	{ nombre: "Pedicure", zona: "pies", etiqueta: "Pedicure" },
+	{ nombre: "Quiropedia", zona: "pies", etiqueta: "Quiropedia" },
+	{ nombre: "Uñas adicional", zona: "manos", etiqueta: "Uñas adicional" },
+	{ nombre: "Retiro", zona: "manos", etiqueta: "Retiro" },
+	{ nombre: "Laser", zona: "pies", etiqueta: "Laser" }
+];
+const SERVICIOS_MANOS = new Set(["Manicure", "Nivelación", "Softgel", "Jellytips", "Dual", "Esculpido", "Uñas adicional", "Retiro", "Jelly", "Acrílico"]);
+const SERVICIOS_PIES = new Set(["Pedicure", "Quiropedia", "Laser", "Láser"]);
+const TECNICAS_CON_MATERIAL = new Set(["Nivelación", "Dual", "Esculpido"]);
+const MATERIALES_OFICIALES = ["Base rubber", "Gel", "Acrílico", "Poligel"];
 const parametrosCatalogo = new URLSearchParams(window.location.search);
-const seleccionCatalogo = parametrosCatalogo.get("estilo") || parametrosCatalogo.get("servicio");
+const seleccionCatalogo = parametrosCatalogo.get("servicio") || parametrosCatalogo.get("estilo");
+const materialCatalogo = parametrosCatalogo.get("material") || "";
 let duracionTotal = 0;
 let duracionServiciosBase = 0;
 let minutosTraslado = 0;
@@ -262,7 +278,60 @@ function personasDeReserva() {
 	return personas;
 }
 
+function construirHtmlServicios(nameAttr = "") {
+	const attrName = nameAttr ? ` name="${nameAttr}"` : "";
+	const manosSistemas = SERVICIOS_OFICIALES.slice(0, 6);
+	const piesComplementos = SERVICIOS_OFICIALES.slice(6);
+	const renderGrupo = (lista) => lista.map((s) =>
+		`<label><input type="checkbox"${attrName} value="${s.nombre}" data-zona="${s.zona}"> ${s.etiqueta}</label>`
+	).join("\n");
+	return `
+		<strong class="agenda-servicio-seccion">Manos y Sistemas</strong>
+		${renderGrupo(manosSistemas)}
+		<strong class="agenda-servicio-seccion">Pies y Complementos</strong>
+		${renderGrupo(piesComplementos)}
+	`;
+}
+
+const titularServiciosContenedor = formulario.querySelector(".agenda-servicios");
+const titularResumenServicios = document.getElementById("servicios-titular-resumen");
+let materialTecnicaWrap = null;
+let materialTecnicaSelect = null;
+
+if (titularServiciosContenedor) {
+	titularServiciosContenedor.innerHTML = construirHtmlServicios("serviciosTitular");
+}
+
+if (titularResumenServicios) {
+	materialTecnicaWrap = document.createElement("div");
+	materialTecnicaWrap.id = "material-tecnica-wrap";
+	materialTecnicaWrap.className = "agenda-material-wrap";
+	materialTecnicaWrap.hidden = true;
+	const labelMat = document.createElement("label");
+	labelMat.htmlFor = "material-tecnica-select";
+	labelMat.textContent = "Material para la técnica (opcional)";
+	materialTecnicaSelect = document.createElement("select");
+	materialTecnicaSelect.id = "material-tecnica-select";
+	materialTecnicaSelect.name = "materialTecnica";
+	materialTecnicaSelect.add(new Option("A definir en el estudio", ""));
+	for (const mat of MATERIALES_OFICIALES) {
+		materialTecnicaSelect.add(new Option(mat, mat));
+	}
+	labelMat.append(materialTecnicaSelect);
+	materialTecnicaWrap.append(labelMat);
+	titularResumenServicios.insertAdjacentElement("afterend", materialTecnicaWrap);
+}
+
+function actualizarVisibilidadMaterial() {
+	if (!materialTecnicaWrap || !materialTecnicaSelect) return;
+	const serviciosTitular = leerServicios(formulario);
+	const requiereMaterial = serviciosTitular.some((s) => TECNICAS_CON_MATERIAL.has(s));
+	materialTecnicaWrap.hidden = !requiereMaterial;
+	if (!requiereMaterial) materialTecnicaSelect.value = "";
+}
+
 function actualizarDuracion() {
+	actualizarVisibilidadMaterial();
 	const personas = personasDeReserva();
 	duracionServiciosBase = personas.reduce((total, persona) => total + duracionServicios(persona.servicios), 0);
 	minutosTraslado = modalidadInput.value === "domicilio"
@@ -307,17 +376,7 @@ function agregarAcompanante() {
 		</div>
 		<p class="agenda-ayuda">Selecciona los servicios que se realizará.</p>
 		<div class="agenda-servicios">
-			<strong class="agenda-servicio-seccion">Manos</strong>
-			<label><input type="checkbox" value="Manicure" data-zona="manos"> Manicure</label>
-			<label><input type="checkbox" value="Nivelación" data-zona="manos"> Nivelación</label>
-			<label><input type="checkbox" value="Softgel" data-zona="manos"> Softgel</label>
-			<label><input type="checkbox" value="Jelly" data-zona="manos"> Jelly</label>
-			<label><input type="checkbox" value="Dual" data-zona="manos"> Dual</label>
-			<label><input type="checkbox" value="Acrílico" data-zona="manos"> Acrílico</label>
-			<strong class="agenda-servicio-seccion">Pies</strong>
-			<label><input type="checkbox" value="Pedicure" data-zona="pies"> Pedicure</label>
-			<label><input type="checkbox" value="Quiropedia" data-zona="pies"> Quiropedia</label>
-			<label><input type="checkbox" value="Láser" data-zona="pies"> Láser</label>
+			${construirHtmlServicios()}
 		</div>
 		<p class="agenda-ayuda agenda-resumen-persona">Servicio: pendiente de selección.</p>
 		<button class="agenda-quitar" type="button">Quitar acompañante</button>`;
@@ -484,18 +543,23 @@ if (seleccionCatalogo?.trim()) {
 		Manicure: ["manicur"],
 		"Nivelación": ["nivelacion"],
 		Softgel: ["softgel"],
-		Jelly: ["jelly"],
+		Jellytips: ["jelly"],
 		Dual: ["dual"],
-		"Acrílico": ["acril"],
+		Esculpido: ["esculp", "acril"],
 		Pedicure: ["pedicur"],
 		Quiropedia: ["quiroped"],
-		"Láser": ["laser"]
+		"Uñas adicional": ["adicional"],
+		Retiro: ["retiro"],
+		Laser: ["laser"]
 	};
 	const servicioCoincidente = [...formulario.querySelectorAll("input[name='serviciosTitular']")]
 		.find((checkbox) => palabrasClaveServicios[checkbox.value]?.some((palabra) => catalogoNormalizado.includes(palabra)));
 	if (servicioCoincidente) {
 		servicioCoincidente.checked = true;
 		servicioCoincidente.dispatchEvent(new Event("change", { bubbles: true }));
+	}
+	if (materialCatalogo && materialTecnicaSelect && MATERIALES_OFICIALES.includes(materialCatalogo)) {
+		materialTecnicaSelect.value = materialCatalogo;
 	}
 
 	const notasInput = formulario.querySelector("#notas, textarea[name*='nota']");
@@ -571,7 +635,13 @@ formulario.addEventListener("submit", async (evento) => {
 		const nombre = titularNombreInput.value.trim();
 		const telefono = personas[0].telefono;
 		const email = formulario.elements.email.value.trim();
-		const notas = formulario.elements.notas.value.trim();
+		const notasBase = formulario.elements.notas.value.trim();
+		const materialElegido = materialTecnicaWrap && !materialTecnicaWrap.hidden && materialTecnicaSelect?.value
+			? materialTecnicaSelect.value
+			: "";
+		const notas = materialElegido
+			? [notasBase, `Material para técnica: ${materialElegido}`].filter(Boolean).join("\n")
+			: notasBase;
 		const inicioMinutos = minutosDeHora(hora);
 		const finMinutos = inicioMinutos + duracionTotal;
 		const servicios = personas.flatMap((persona) => persona.servicios);

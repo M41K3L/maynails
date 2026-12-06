@@ -31,20 +31,11 @@
 			<div class="catalogo-publico-encabezado">
 				<span class="tag">Inspiración real</span>
 				<h2 id="catalogo-publico-titulo">Catálogo de diseños</h2>
-				<p class="descripcion">Explora nuestras técnicas y estilos reales. Toca cualquier diseño para verlo en detalle o agendar ese servicio.</p>
-			</div>
-
-			<div class="catalogo-tecnicas-bloque" aria-label="Técnicas y servicios ilustrados">
-				<h3 class="catalogo-subtitulo">Servicios y técnicas</h3>
-				<div id="catalogo-servicios-vitrina" class="catalogo-servicios-vitrina"></div>
 			</div>
 
 			<div id="catalogo-filtros" class="catalogo-filtros" role="group" aria-label="Filtrar diseños por servicio"></div>
-			<p id="catalogo-publico-estado" class="catalogo-publico-estado" role="status" aria-live="polite">Cargando diseños…</p>
+			<p id="catalogo-publico-estado" class="catalogo-publico-estado visually-hidden" role="status" aria-live="polite">Cargando diseños…</p>
 			<div id="catalogo-publico-grid" class="catalogo-publico-grid"></div>
-			<p class="catalogo-album-pie">
-				<a href="https://ibb.co/album/RkFyKs" target="_blank" rel="noopener noreferrer">Ver álbum completo</a>
-			</p>
 		</section>
 		<section class="club-invitacion" aria-labelledby="club-titulo">
 			<div class="club-invitacion-contenido">
@@ -85,31 +76,33 @@
 			where
 		} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-		const SERVICIOS = [
-			"Manicure",
-			"Nivelación",
-			"Softgel",
-			"Jellytips",
-			"Dual",
-			"Esculpido",
-			"Pedicure",
-			"Quiropedia",
-			"Uñas adicional",
-			"Retiro",
-			"Laser"
-		];
-
 		function normalizarDisenoPublico(raw) {
-			const srv = String(raw.servicio || "").trim();
+			const srv = String(raw.servicio || raw.categoria || raw.category || "").trim();
 			let servicio = srv;
 			let material = typeof raw.material === "string" ? raw.material.trim() : "";
+			const nombre = [raw.nombre, raw.titulo, raw.title, raw.name]
+				.find((valor) => typeof valor === "string" && valor.trim())?.trim() || "";
+			const urlImagen = [raw.urlImagen, raw.imagenUrl, raw.imageUrl, raw.url]
+				.find((valor) => typeof valor === "string" && valor.trim())?.trim() || "";
+			const urlVideo = [raw.urlVideo, raw.videoUrl]
+				.find((valor) => typeof valor === "string" && valor.trim())?.trim() || "";
 			if (srv === "Jelly") servicio = "Jellytips";
 			else if (srv === "Láser") servicio = "Laser";
 			else if (srv === "Acrílico") {
 				servicio = "Esculpido";
 				if (!material) material = "Acrílico";
 			}
-			return { ...raw, servicio, material };
+			return { ...raw, nombre, servicio, material, urlImagen, urlVideo };
+		}
+
+		function esUrlImgBB(url) {
+			try {
+				const hostname = new URL(url).hostname.toLowerCase();
+				return hostname === "ibb.co" || hostname.endsWith(".ibb.co") ||
+					hostname === "ibb.com" || hostname.endsWith(".ibb.com");
+			} catch {
+				return false;
+			}
 		}
 
 		function etiquetaServicioMaterial(diseno) {
@@ -117,7 +110,6 @@
 			return diseno.material ? `${diseno.servicio} · ${diseno.material}` : diseno.servicio;
 		}
 
-		const serviciosVitrina = document.getElementById("catalogo-servicios-vitrina");
 		const filtrosContenedor = document.getElementById("catalogo-filtros");
 		const estadoContenedor = document.getElementById("catalogo-publico-estado");
 		const gridContenedor = document.getElementById("catalogo-publico-grid");
@@ -150,7 +142,7 @@
 			visorImg.src = diseno.urlImagen || "";
 			visorImg.alt = diseno.nombre || "Diseño MayNails";
 			visorAgendar.href = urlAgendaServicio(diseno.servicio, diseno.material);
-			if (diseno.urlVideo) {
+			if (diseno.urlVideo && !esUrlImgBB(diseno.urlVideo)) {
 				visorVideo.href = diseno.urlVideo;
 				visorVideo.hidden = false;
 			} else {
@@ -169,56 +161,10 @@
 			});
 		}
 
-		function renderizarServiciosVinculados() {
-			if (!serviciosVitrina) return;
-			serviciosVitrina.replaceChildren();
-			for (const servicio of SERVICIOS) {
-				const fotosServicio = disenosActivos.filter((d) => d.servicio === servicio);
-				const primera = fotosServicio[0] || null;
-				const card = document.createElement("button");
-				card.type = "button";
-				card.className = `catalogo-servicio-card${categoriaActual === servicio ? " is-active" : ""}`;
-				card.addEventListener("click", () => {
-					categoriaActual = categoriaActual === servicio ? "Todas" : servicio;
-					renderizarFiltros();
-					renderizarServiciosVinculados();
-					renderizarCatalogo();
-					gridContenedor?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-				});
-
-				if (primera?.urlImagen) {
-					const img = document.createElement("img");
-					img.className = "catalogo-servicio-thumb";
-					img.src = primera.urlImagen;
-					img.alt = `${servicio} · MayNails`;
-					img.loading = "lazy";
-					card.append(img);
-				} else {
-					const placeholder = document.createElement("span");
-					placeholder.className = "catalogo-servicio-placeholder";
-					placeholder.setAttribute("aria-hidden", "true");
-					placeholder.textContent = "✦";
-					card.append(placeholder);
-				}
-
-				const texto = document.createElement("div");
-				texto.className = "catalogo-servicio-meta";
-				const titulo = document.createElement("strong");
-				titulo.textContent = servicio;
-				const conteo = document.createElement("span");
-				conteo.textContent = fotosServicio.length
-					? `${fotosServicio.length} ${fotosServicio.length === 1 ? "diseño" : "diseños"}`
-					: "Ver servicio";
-				texto.append(titulo, conteo);
-				card.append(texto);
-				serviciosVitrina.append(card);
-			}
-		}
-
 		function renderizarFiltros() {
 			if (!filtrosContenedor) return;
 			filtrosContenedor.replaceChildren();
-			const categoriasDisponibles = ["Todas", ...SERVICIOS.filter((s) => disenosActivos.some((d) => d.servicio === s))];
+			const categoriasDisponibles = ["Todas", ...new Set(disenosActivos.map((d) => d.servicio).filter(Boolean))];
 			for (const cat of categoriasDisponibles) {
 				const btn = document.createElement("button");
 				btn.type = "button";
@@ -228,7 +174,6 @@
 				btn.addEventListener("click", () => {
 					categoriaActual = cat;
 					renderizarFiltros();
-					renderizarServiciosVinculados();
 					renderizarCatalogo();
 				});
 				filtrosContenedor.append(btn);
@@ -244,13 +189,16 @@
 
 			if (!disenosActivos.length) {
 				estadoContenedor.textContent = "Pronto publicaremos nuevos diseños en nuestro catálogo.";
+				estadoContenedor.classList.remove("visually-hidden");
 				return;
 			}
 			if (!visibles.length) {
 				estadoContenedor.textContent = `Aún no hay diseños publicados en ${categoriaActual}.`;
+				estadoContenedor.classList.remove("visually-hidden");
 				return;
 			}
-			estadoContenedor.textContent = `${visibles.length} ${visibles.length === 1 ? "diseño disponible" : "diseños disponibles"}${categoriaActual !== "Todas" ? ` en ${categoriaActual}` : ""}`;
+			estadoContenedor.textContent = "";
+			estadoContenedor.classList.add("visually-hidden");
 
 			for (const diseno of visibles) {
 				const card = document.createElement("article");
@@ -260,13 +208,18 @@
 				btnImg.type = "button";
 				btnImg.className = "catalogo-publico-img-btn";
 				btnImg.setAttribute("aria-label", `Ampliar diseño ${diseno.nombre || ""}`);
-				const img = document.createElement("img");
-				img.className = "catalogo-publico-img";
-				img.src = diseno.urlImagen || "";
-				img.alt = diseno.nombre || "Diseño MayNails";
-				img.loading = "lazy";
-				btnImg.append(img);
-				btnImg.addEventListener("click", () => abrirVisor(diseno));
+				if (diseno.urlImagen) {
+					const img = document.createElement("img");
+					img.className = "catalogo-publico-img";
+					img.src = diseno.urlImagen;
+					img.alt = diseno.nombre || "Diseño MayNails";
+					img.loading = "lazy";
+					btnImg.append(img);
+					btnImg.addEventListener("click", () => abrirVisor(diseno));
+				} else {
+					btnImg.disabled = true;
+					btnImg.setAttribute("aria-label", "Diseño sin imagen disponible");
+				}
 
 				const info = document.createElement("div");
 				info.className = "catalogo-publico-info";
@@ -285,7 +238,7 @@
 				btnAgendar.textContent = "Agendar este estilo";
 				acciones.append(btnAgendar);
 
-				if (diseno.urlVideo) {
+				if (diseno.urlVideo && !esUrlImgBB(diseno.urlVideo)) {
 					const btnVideo = document.createElement("a");
 					btnVideo.className = "caja-exportar catalogo-btn-video";
 					btnVideo.href = diseno.urlVideo;
@@ -307,19 +260,19 @@
 				const snap = await getDocs(consulta);
 				disenosActivos = snap.docs
 					.map((d) => normalizarDisenoPublico({ id: d.id, ...d.data() }))
-					.filter((d) => typeof d.urlImagen === "string" && d.urlImagen)
 					.sort((a, b) => timestampMs(b.creadoEn) - timestampMs(a.creadoEn));
-				renderizarServiciosVinculados();
 				renderizarFiltros();
 				renderizarCatalogo();
 			} catch (error) {
 				console.error("No se pudo cargar el catálogo público.", error);
 				if (estadoContenedor) {
 					estadoContenedor.textContent = "No se pudo cargar el catálogo en este momento.";
+					estadoContenedor.classList.remove("visually-hidden");
 				}
 			}
 		}
 
+		renderizarFiltros();
 		cargarCatalogoPublico();
 	</script>
 </body>
