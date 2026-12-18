@@ -669,7 +669,7 @@ function actualizarGraficas() {
 		return;
 	}
 
-	const leyendaEnMovil = window.matchMedia("(max-width: 768px)").matches;
+	const leyendaEnMovil = window.innerWidth <= 768;
 	const periodo = graficasPeriodo ? graficasPeriodo.value : "mes";
 	const mesActual = fechaLocal().slice(0, 7);
 

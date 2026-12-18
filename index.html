@@ -122,7 +122,7 @@
 		const visorCerrar = document.getElementById("catalogo-visor-cerrar");
 
 		let disenosActivos = [];
-		let categoriaActual = "Todas";
+		let categoriaActual = "";
 
 		function timestampMs(ts) {
 			return ts && typeof ts.toMillis === "function" ? ts.toMillis() : 0;
@@ -165,10 +165,10 @@
 			if (!filtrosContenedor) return;
 			filtrosContenedor.replaceChildren();
 			if (!disenosActivos.length) {
-				categoriaActual = "Todas";
+				categoriaActual = "";
 				return;
 			}
-			const categoriasDisponibles = ["Todas", ...new Set(disenosActivos.map((d) => d.servicio).filter(Boolean))];
+			const categoriasDisponibles = [...new Set(disenosActivos.map((d) => d.servicio).filter(Boolean))];
 			for (const cat of categoriasDisponibles) {
 				const btn = document.createElement("button");
 				btn.type = "button";
@@ -187,7 +187,7 @@
 		function renderizarCatalogo() {
 			if (!gridContenedor || !estadoContenedor) return;
 			const visibles = disenosActivos.filter((d) =>
-				categoriaActual === "Todas" || d.servicio === categoriaActual
+				!categoriaActual || d.servicio === categoriaActual
 			);
 			gridContenedor.replaceChildren();
 
