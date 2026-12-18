@@ -11,6 +11,7 @@ import {
 	addDoc,
 	collection,
 	deleteDoc,
+	deleteField,
 	doc,
 	getDoc,
 	getDocs,
@@ -84,6 +85,7 @@ const loginButton = document.getElementById("admin-login");
 const logoutButton = document.getElementById("admin-logout");
 const authStatus = document.getElementById("admin-auth-status");
 const form = document.getElementById("form-movimiento");
+const citaIngresoSelect = form.elements.citaId;
 const fechaResumen = document.getElementById("fecha-resumen");
 const tabla = document.getElementById("movimientos-lista");
 const historialVacio = document.getElementById("historial-vacio");
@@ -119,6 +121,8 @@ const movimientosRef = collection(db, "movimientos");
 const inventarioRef = collection(db, "inventario");
 const TASAS_STORAGE_KEY = "maynails-tasas-caja";
 let movimientos = [];
+let movimientosHistoricosCargados = false;
+let movimientosFechaConsultada = "";
 let inventario = [];
 let cancelarInventario = null;
 let guardandoInventario = false;
@@ -131,6 +135,14 @@ let movimientoEditandoId = null;
 let guardandoEdicionMovimiento = false;
 let inicioSesionEnCurso = false;
 let tasasPorFecha = {};
+let modulosCargados = {
+	inventario: false,
+	estadisticas: false,
+	agenda: false,
+	club: false,
+	catalogo: false,
+	fidelidad: false
+};
 
 const panelCaja = document.getElementById("panel-caja");
 const panelInventario = document.getElementById("panel-inventario");
@@ -144,6 +156,10 @@ const tabEstadisticas = document.getElementById("tab-estadisticas");
 const tabClub = document.getElementById("tab-club");
 const tabAgenda = document.getElementById("tab-agenda");
 const tabCatalogo = document.getElementById("tab-catalogo");
+const citasResumenSelectores = [
+	citaIngresoSelect,
+	document.getElementById("editar-movimiento-form").elements.citaId
+];
 
 const garantiasBuscador = document.getElementById("garantias-buscador");
 const garantiasFiltrosBotones = [...document.querySelectorAll("[data-filtro-garantia]")];
@@ -215,8 +231,11 @@ const agendaCitasVacio = document.getElementById("agenda-citas-vacio");
 const citasAdminMensaje = document.getElementById("citas-admin-mensaje");
 const agendaEstadisticasMensaje = document.getElementById("agenda-estadisticas-mensaje");
 let cancelarCitas = null;
+let cancelarResumenCitas = null;
 let cancelarConfigAgenda = null;
 let citasAgenda = [];
+let citasResumenPendientes = [];
+let citasAgendaCargadas = false;
 let mensajeCitaPersistente = "";
 const clubAdminForm = document.getElementById("club-admin-form");
 const clubSugerencias = document.getElementById("club-sugerencias");
@@ -624,7 +643,8 @@ function establecerEstadisticasAgendaAbierto(abierto) {
 
 function actualizarContadoresRapidos() {
 	if (rapidoCitasPendientes) {
-		const pendientes = citasAgenda.filter((cita) => cita.estado === "solicitada").length;
+		const citasFuente = citasAgendaCargadas ? citasAgenda : citasResumenPendientes;
+		const pendientes = citasFuente.filter((cita) => cita.estado === "solicitada").length;
 		rapidoCitasPendientes.textContent = String(pendientes);
 	}
 	if (rapidoCuentasCobrar) {
@@ -1059,6 +1079,39 @@ function formatoTasa(tasa) {
 
 function timestampMs(timestamp) {
 	return timestamp && typeof timestamp.toMillis === "function" ? timestamp.toMillis() : 0;
+}
+
+function actualizarSelectoresCita() {
+	const citasPorId = new Map(citasResumenPendientes.map((cita) => [cita.id, cita]));
+	for (const cita of citasAgenda) citasPorId.set(cita.id, cita);
+	const citasPendientes = [...citasPorId.values()]
+		.filter((cita) => ["solicitada", "confirmada"].includes(String(cita.estado || "").toLowerCase()))
+		.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora));
+
+	for (const selector of citasResumenSelectores) {
+		if (!selector) continue;
+		const seleccionActual = selector.value;
+		selector.replaceChildren(new Option("Sin cita vinculada", ""));
+		for (const cita of citasPendientes) {
+			selector.add(new Option(mostrarCitaResumenPendiente(cita), cita.id));
+		}
+		if (seleccionActual && !citasPendientes.some((cita) => cita.id === seleccionActual)) {
+			const citaVinculada = citasPorId.get(seleccionActual);
+			selector.add(new Option(
+				citaVinculada
+					? `${citaVinculada.datos?.titular?.nombre || "Cita"} · ${citaVinculada.fecha} · ${citaVinculada.hora} (no pendiente)`
+					: "Cita vinculada (no pendiente)",
+				seleccionActual
+			));
+		}
+		selector.value = seleccionActual;
+	}
+}
+
+function mostrarCitaResumenPendiente(cita) {
+	const fechaHora = [cita.fecha, cita.hora].filter(Boolean).join(" · ");
+	const servicios = Array.isArray(cita.servicios) ? [...new Set(cita.servicios)].join(", ") : "";
+	return [cita.datos?.titular?.nombre, fechaHora, servicios].filter(Boolean).join(" · ") || `Cita ${cita.id}`;
 }
 
 function pedirReconectarFirestore(error) {
@@ -1663,13 +1716,18 @@ function exportarXlsx() {
 	}
 }
 
-function escucharMovimientos(usuario) {
+function escucharMovimientos(usuario, cargarHistorico = false) {
 	if (cancelarMovimientos) cancelarMovimientos();
 	movimientos = [];
+	movimientosHistoricosCargados = cargarHistorico;
+	movimientosFechaConsultada = cargarHistorico ? "" : fechaResumen.value;
 	renderizar();
 	mostrarMensaje("Cargando movimientos…", false);
 
-	cancelarMovimientos = onSnapshot(collection(db, "movimientos"), (snapshot) => {
+	const consulta = cargarHistorico
+		? collection(db, "movimientos")
+		: query(collection(db, "movimientos"), where("fecha", "==", movimientosFechaConsultada));
+	cancelarMovimientos = onSnapshot(consulta, (snapshot) => {
 		if (!usuarioActual || usuarioActual.uid !== usuario.uid) return;
 		movimientos = snapshot.docs
 			.map((documento) => {
@@ -1715,7 +1773,7 @@ function escucharMovimientos(usuario) {
 		actualizarResumen();
 		renderizarHistorial();
 		renderizarCuentasPorPagar();
-		actualizarGraficas();
+		if (modulosCargados.estadisticas || graficasAbiertas) actualizarGraficas();
 		actualizarContadoresRapidos();
 		mostrarMensaje("", false);
 	}, (error) => {
@@ -1727,6 +1785,12 @@ function escucharMovimientos(usuario) {
 		mostrarMensaje("No se pudieron cargar los movimientos. Revisa las reglas de seguridad de Firestore.", true);
 		authStatus.textContent = "No se pudo acceder a los datos de caja.";
 	});
+}
+
+function asegurarMovimientosHistoricos() {
+	if (usuarioActual && !movimientosHistoricosCargados) {
+		escucharMovimientos(usuarioActual, true);
+	}
 }
 
 async function eliminarMovimiento(id) {
@@ -1856,6 +1920,14 @@ function actualizarCamposEdicion() {
 	formularioEdicion.elements.tipoTasaDivisa.required = !usaBolivares;
 }
 
+function actualizarCampoVinculoCita(formulario) {
+	const campo = formulario.querySelector(".caja-cita-vinculo");
+	const selector = formulario.elements.citaId;
+	const esIngreso = formulario.elements.tipo.value === "ingreso";
+	if (campo) campo.hidden = !esIngreso;
+	if (!esIngreso && selector) selector.value = "";
+}
+
 function actualizarTasaEdicionDesdeFecha() {
 	const fecha = formularioEdicion.elements.fecha.value;
 	const tipoTasa = esMetodoEnBolivares(formularioEdicion.elements.metodo.value)
@@ -1884,6 +1956,12 @@ function editarMovimiento(id) {
 	formularioEdicion.elements.fecha.value = movimiento.fecha;
 	formularioEdicion.elements.tipo.value = tipoNormalizado;
 	formularioEdicion.elements.concepto.value = movimiento.concepto;
+	formularioEdicion.elements.telefono.value = movimiento.telefono || "";
+	const citaIdGuardada = typeof movimiento.citaId === "string" ? movimiento.citaId : "";
+	if (citaIdGuardada && ![...formularioEdicion.elements.citaId.options].some((option) => option.value === citaIdGuardada)) {
+		formularioEdicion.elements.citaId.add(new Option("Cita vinculada (cargando)", citaIdGuardada));
+	}
+	formularioEdicion.elements.citaId.value = citaIdGuardada;
 	const serviciosIniciales = Array.isArray(movimiento.servicios) && movimiento.servicios.length
 		? movimiento.servicios
 		: typeof movimiento.categoria === "string" ? movimiento.categoria.split(",").map((servicio) => servicio.trim()) : [];
@@ -1899,6 +1977,7 @@ function editarMovimiento(id) {
 		: movimiento.categoriaGasto;
 	mostrarCategoriaGasto(formularioEdicion, tipoNormalizado === "gasto" ? catsIniciales : serviciosIniciales);
 	actualizarCamposEdicion();
+	actualizarCampoVinculoCita(formularioEdicion);
 	window.setTimeout(() => {
 		formularioEdicion.scrollIntoView({ behavior: "smooth", block: "center" });
 		const primerCampo = formularioEdicion.querySelector("input:not([type='hidden']), select");
@@ -1909,6 +1988,7 @@ function editarMovimiento(id) {
 function cancelarEdicion() {
 	if (guardandoEdicionMovimiento) return;
 	formularioEdicion.reset();
+	actualizarCampoVinculoCita(formularioEdicion);
 	marcarCategoriasGasto(formularioEdicion, []);
 	marcarServiciosMovimiento(formularioEdicion, []);
 	formularioEdicion.hidden = true;
@@ -1922,8 +2002,12 @@ form.elements.tipo.addEventListener("change", () => {
 	}
 	mostrarCategoriaGasto(form);
 	actualizarCamposFiado();
+	actualizarCampoVinculoCita(form);
 });
-formularioEdicion.elements.tipo.addEventListener("change", () => mostrarCategoriaGasto(formularioEdicion));
+formularioEdicion.elements.tipo.addEventListener("change", () => {
+	mostrarCategoriaGasto(formularioEdicion);
+	actualizarCampoVinculoCita(formularioEdicion);
+});
 for (const formularioMovimiento of [form, formularioEdicion]) {
 	formularioMovimiento.addEventListener("change", (evento) => {
 		if (evento.target.matches("input[name='serviciosCheck'], input[name='editarServiciosCheck']")) {
@@ -2070,8 +2154,16 @@ form.addEventListener("submit", async (evento) => {
 	const categoria = tipo === "gasto" ? "Insumos/Gastos" : serviciosSeleccionados.join(", ");
 
 	const concepto = String(datos.get("concepto")).trim();
+	const telefonoMovimiento = String(datos.get("telefono") || "").trim();
+	const citaIdMovimiento = tipo === "ingreso" ? String(datos.get("citaId") || "").trim() : "";
 	if (!concepto) {
 		const texto = "Escribe un concepto o nombre de clienta.";
+		mostrarMensaje(texto, true);
+		window.alert(texto);
+		return;
+	}
+	if (citaIdMovimiento && (esFiado || esCuentaPorPagar)) {
+		const texto = "Una cita solo puede vincularse a un ingreso recibido, no a un fiado o una cuenta por pagar.";
 		mostrarMensaje(texto, true);
 		window.alert(texto);
 		return;
@@ -2108,6 +2200,8 @@ form.addEventListener("submit", async (evento) => {
 		equivalenteUsd: importes.montoUsd,
 		fecha,
 		createdAt: serverTimestamp(),
+		...(telefonoMovimiento ? { telefono: telefonoMovimiento } : {}),
+		...(citaIdMovimiento ? { citaId: citaIdMovimiento } : {}),
 		...(esFiado && clientaFiado ? {
 			esFiado: true,
 			clientaDocId: clientaFiado.docId
@@ -2160,6 +2254,20 @@ form.addEventListener("submit", async (evento) => {
 		} else if (esCuentaPorPagar) {
 			await addDoc(collection(db, "movimientos"), movimiento);
 			mostrarMensaje("✅ Cuenta por pagar registrada. El saldo no se descontó de caja; registra un abono cuando realices el pago.", false);
+		} else if (citaIdMovimiento) {
+			const datosCitaSnapshot = await getDoc(doc(db, "citas_datos", citaIdMovimiento));
+			if (!datosCitaSnapshot.exists()) {
+				throw new Error("No se encontraron los datos privados de la cita seleccionada.");
+			}
+			const cita = citasAgenda.find((item) => item.id === citaIdMovimiento) ||
+				citasResumenPendientes.find((item) => item.id === citaIdMovimiento) || {};
+			await cambiarEstadoCita({
+				...cita,
+				id: citaIdMovimiento,
+				datos: datosCitaSnapshot.data()
+			}, "atendida", null, { datos: movimiento });
+			actualizarCitaLocalAtendida(citaIdMovimiento);
+			mostrarMensaje("✅ Ingreso registrado y cita marcada como atendida.", false);
 		} else {
 			await addDoc(collection(db, "movimientos"), movimiento);
 			mostrarMensaje("✅ Movimiento registrado correctamente", false);
@@ -2167,6 +2275,7 @@ form.addEventListener("submit", async (evento) => {
 		form.reset();
 		form.elements.fecha.value = fechaLocal();
 		form.elements.tipo.value = "ingreso";
+		actualizarCampoVinculoCita(form);
 		marcarFiadoInput.checked = false;
 		clientaFiadoSelect.value = "";
 		clientaFiadoNombreInput.value = "";
@@ -2213,6 +2322,8 @@ formularioEdicion.addEventListener("submit", async (evento) => {
 	const tipo = String(formularioEdicion.elements.tipo.value || "").trim().toLowerCase();
 	const fecha = String(formularioEdicion.elements.fecha.value || "").trim();
 	const concepto = String(formularioEdicion.elements.concepto.value || "").trim();
+	const telefonoMovimiento = String(formularioEdicion.elements.telefono.value || "").trim();
+	const citaIdMovimiento = tipo === "ingreso" ? String(formularioEdicion.elements.citaId.value || "").trim() : "";
 	const serviciosSeleccionados = tipo === "ingreso" ? obtenerServiciosMovimiento(formularioEdicion) : [];
 	const categoria = tipo === "ingreso"
 		? serviciosSeleccionados.join(", ")
@@ -2268,6 +2379,8 @@ formularioEdicion.addEventListener("submit", async (evento) => {
 			fecha,
 			tipo,
 			concepto,
+			telefono: telefonoMovimiento || deleteField(),
+			citaId: citaIdMovimiento || deleteField(),
 			categoria,
 			servicios: serviciosSeleccionados,
 			categoriaGasto,
@@ -2280,10 +2393,33 @@ formularioEdicion.addEventListener("submit", async (evento) => {
 			equivalenteUsd: importes.montoUsd,
 			updatedAt: serverTimestamp()
 		};
-		await updateDoc(doc(db, "movimientos", id), payload);
+		const movimientoRef = doc(db, "movimientos", id);
+		if (citaIdMovimiento && movimiento.citaId !== citaIdMovimiento) {
+			const datosCitaSnapshot = await getDoc(doc(db, "citas_datos", citaIdMovimiento));
+			if (!datosCitaSnapshot.exists()) {
+				throw new Error("No se encontraron los datos privados de la cita seleccionada.");
+			}
+			const cita = citasAgenda.find((item) => item.id === citaIdMovimiento) ||
+				citasResumenPendientes.find((item) => item.id === citaIdMovimiento) || {};
+			await cambiarEstadoCita({
+				...cita,
+				id: citaIdMovimiento,
+				datos: datosCitaSnapshot.data()
+			}, "atendida", null, { id, datos: payload });
+			actualizarCitaLocalAtendida(citaIdMovimiento);
+		} else {
+			await updateDoc(movimientoRef, payload);
+		}
 		movimientos = movimientos.map((movimiento) =>
 			movimiento.id === id
-				? { ...movimiento, ...payload, updatedAt: new Date(), createdAt: movimiento.createdAt }
+				? {
+					...movimiento,
+					...payload,
+					telefono: telefonoMovimiento,
+					citaId: citaIdMovimiento,
+					updatedAt: new Date(),
+					createdAt: movimiento.createdAt
+				}
 				: movimiento
 		);
 		guardandoEdicionMovimiento = false;
@@ -2320,6 +2456,8 @@ actualizarCamposMoneda();
 mostrarCategoriaGasto(form);
 actualizarCamposFiado();
 mostrarCategoriaGasto(formularioEdicion);
+actualizarCampoVinculoCita(form);
+actualizarCampoVinculoCita(formularioEdicion);
 form.elements.metodo.addEventListener("change", () => {
 	if (form.elements.metodo.value === METODO_FIADO) {
 		form.elements.tipo.value = "ingreso";
@@ -2449,9 +2587,18 @@ tasasForm.addEventListener("submit", async (evento) => {
 		window.alert(`Error de Firebase: ${code} - ${detail}\nLas tasas quedaron guardadas localmente en este dispositivo.`);
 	}
 });
-fechaResumen.addEventListener("change", actualizarResumen);
+fechaResumen.addEventListener("change", () => {
+	actualizarResumen();
+	if (usuarioActual && !movimientosHistoricosCargados && movimientosFechaConsultada !== fechaResumen.value) {
+		escucharMovimientos(usuarioActual);
+	}
+});
 document.getElementById("exportar-xlsx").addEventListener("click", exportarXlsx);
-toggleHistorial.addEventListener("click", () => establecerHistorialAbierto(!historialAbierto));
+toggleHistorial.addEventListener("click", () => {
+	const abrir = !historialAbierto;
+	if (abrir) asegurarMovimientosHistoricos();
+	establecerHistorialAbierto(abrir);
+});
 for (const filtro of [filtroTipoMovimiento, filtroFechaMovimiento, filtroMesMovimiento]) {
 	filtro.addEventListener("change", renderizarHistorial);
 }
@@ -2583,6 +2730,47 @@ function seleccionarPestana(pestana) {
 		railBtn.classList.toggle("is-active", activo);
 		railBtn.setAttribute("aria-current", activo ? "page" : "false");
 	}
+	inicializarModuloPestana(pestana);
+}
+
+function inicializarModuloPestana(pestana) {
+	if (!usuarioActual) return;
+	switch (pestana) {
+		case "inventario":
+			if (!modulosCargados.inventario) {
+				modulosCargados.inventario = true;
+				escucharInventario(usuarioActual);
+			}
+			break;
+		case "estadisticas":
+			if (!modulosCargados.estadisticas) {
+				modulosCargados.estadisticas = true;
+				asegurarMovimientosHistoricos();
+				asegurarFidelidad(usuarioActual);
+				escucharCitas(usuarioActual);
+			}
+			actualizarGraficas();
+			break;
+		case "agenda":
+			if (!modulosCargados.agenda) {
+				modulosCargados.agenda = true;
+				cargarConfiguracionAgenda();
+				escucharConfigAgenda(usuarioActual);
+				escucharCitas(usuarioActual);
+			}
+			break;
+		case "club":
+			modulosCargados.club = true;
+			asegurarFidelidad(usuarioActual);
+			break;
+		case "catalogo":
+			if (!modulosCargados.catalogo) {
+				modulosCargados.catalogo = true;
+				void cargarConfigImgBB();
+				escucharCatalogoDisenos(usuarioActual);
+			}
+			break;
+	}
 }
 
 const pestanasAdmin = [
@@ -2629,6 +2817,8 @@ function seleccionarSubpestanaInventario(vista) {
 }
 
 function seleccionarSubpestanaCaja(vista) {
+	if (vista === "cobrar" || vista === "pagar") asegurarMovimientosHistoricos();
+	if (vista === "cobrar") asegurarFidelidad(usuarioActual);
 	const pestanas = [
 		[subtabCajaMovimientos, subpanelCajaMovimientos, "movimientos"],
 		[subtabCajaCobrar, subpanelCajaCobrar, "cobrar"],
@@ -3310,6 +3500,7 @@ function llenarSelectorClientasFiado() {
 function actualizarCamposFiado() {
 	const esGasto = form.elements.tipo.value === "gasto";
 	const esFiado = !esGasto && (marcarFiadoInput.checked || form.elements.metodo.value === METODO_FIADO);
+	if (esFiado) asegurarFidelidad(usuarioActual);
 	marcarFiadoEtiqueta.textContent = esGasto
 		? "Marcar como Compra fiada / Préstamo (Cuenta por pagar)"
 		: "Marcar como Fiado / Pago pendiente (Cuenta por cobrar)";
@@ -3457,6 +3648,12 @@ function escucharFidelidad(usuario) {
 		}
 		establecerMensajeClub("No se pudieron cargar las clientas y sus saldos. Revisa la conexión y los permisos de Firestore.", true);
 	});
+}
+
+function asegurarFidelidad(usuario = usuarioActual) {
+	if (!usuario || modulosCargados.fidelidad) return;
+	modulosCargados.fidelidad = true;
+	escucharFidelidad(usuario);
 }
 
 async function registrarAbonoClienta(clienta, valor, metodo, registrarEnCaja) {
@@ -3847,10 +4044,80 @@ function googleCalendarUrlCita(cita, titular) {
 	return url.href;
 }
 
+function serviciosCitaParaCaja(cita) {
+	const equivalencias = new Map([
+		["Softgel", "Sistema Softgel"],
+		["Esculpido", "Sistema Acrílico"],
+		["Jellytips", "Sistema Jelly"],
+		["Dual", "Sistema Dual"],
+		["Laser", "Tratamiento Láser"],
+		["Uñas adicional", "Uña adicional"]
+	]);
+	return [...new Set((Array.isArray(cita.servicios) ? cita.servicios : [])
+		.map((servicio) => equivalencias.get(servicio) || servicio)
+		.filter((servicio) => CATEGORIAS_SERVICIO.includes(servicio)))];
+}
+
+function prepararCobroCita(cita) {
+	const titular = cita.datos?.titular || {};
+	const servicios = serviciosCitaParaCaja(cita);
+	seleccionarPestana("caja");
+	seleccionarSubpestanaCaja("movimientos");
+	form.elements.tipo.value = "ingreso";
+	if (form.elements.metodo.value === METODO_FIADO) form.elements.metodo.value = "Efectivo";
+	marcarFiadoInput.checked = false;
+	form.elements.concepto.value = [titular.nombre || "Clienta", servicios.join(", ")].filter(Boolean).join(" — ");
+	form.elements.telefono.value = titular.telefonoNormalizado || titular.telefono || "";
+	marcarServiciosMovimiento(form, servicios);
+	citaIngresoSelect.value = cita.id;
+	actualizarCamposFiado();
+	actualizarTasaSegunMetodo();
+	actualizarCamposMoneda();
+	document.getElementById("formulario-titulo").scrollIntoView({ behavior: "smooth", block: "start" });
+	form.elements.montoUsd.focus({ preventScroll: true });
+}
+
+async function completarMovimientoDesdeCita(selector, formulario) {
+	const citaId = selector.value;
+	if (!citaId || !usuarioActual) return;
+	try {
+		const citaLocal = citasAgenda.find((cita) => cita.id === citaId) ||
+			citasResumenPendientes.find((cita) => cita.id === citaId) || {};
+		const datosSnapshot = await getDoc(doc(db, "citas_datos", citaId));
+		if (!datosSnapshot.exists()) {
+			throw new Error("No se encontraron los datos privados de la cita seleccionada.");
+		}
+		if (selector.value !== citaId) return;
+		const cita = { ...citaLocal, id: citaId, datos: datosSnapshot.data() };
+		const titular = cita.datos?.titular || {};
+		const servicios = serviciosCitaParaCaja(cita);
+		formulario.elements.concepto.value = [
+			titular.nombre || "Clienta",
+			servicios.join(", ")
+		].filter(Boolean).join(" — ");
+		formulario.elements.telefono.value = titular.telefonoNormalizado || titular.telefono || "";
+		marcarServiciosMovimiento(formulario, servicios);
+	} catch (error) {
+		console.error("No se pudo completar el movimiento desde la cita seleccionada.", error);
+		mostrarMensaje(error instanceof Error ? error.message : "No se pudieron leer los datos de la cita.", true);
+	}
+}
+
+for (const [selector, formulario] of [
+	[citaIngresoSelect, form],
+	[formularioEdicion.elements.citaId, formularioEdicion]
+]) {
+	selector.addEventListener("change", () => {
+		if (selector.value) void completarMovimientoDesdeCita(selector, formulario);
+	});
+}
+
 function crearFilaCita(cita) {
 	const fila = document.createElement("tr");
 	const datos = cita.datos || {};
 	const titular = datos.titular || {};
+	const citaActiva = ["solicitada", "confirmada"].includes(String(cita.estado || "").toLowerCase());
+	fila.classList.toggle("agenda-cita-activa", citaActiva);
 	const modalidad = cita.modalidad || datos.modalidad || "estudio";
 	const zonaDomicilio = cita.zonaDomicilio || datos.zonaDomicilio || "";
 	const horaFin = horaFinCita(cita);
@@ -3875,14 +4142,20 @@ function crearFilaCita(cita) {
 		direccion.textContent = datos.direccionDomicilio;
 		modalidadCelda.append(direccion);
 	}
-	fila.append(
-		celdaTabla(`${fechaLegible(cita.fecha)} · ${horaRango}`),
-		celdaTabla(titular.nombre || "Clienta"),
-		celdaTabla(Array.isArray(cita.servicios) ? [...new Set(cita.servicios)].join(", ") : "—"),
-		modalidadCelda,
-		celdaTabla(`${cita.duracionMin || 0} min${Number(cita.participantes) > 1 ? ` · ${cita.participantes} personas` : ""}`)
-	);
+	const celdasDetalle = [
+		["Fecha y hora", `${fechaLegible(cita.fecha)} · ${horaRango}`],
+		["Clienta", titular.nombre || "Clienta"],
+		["Servicios", Array.isArray(cita.servicios) ? [...new Set(cita.servicios)].join(", ") : "—"],
+		["Modalidad / dirección", modalidadCelda],
+		["Duración", `${cita.duracionMin || 0} min${Number(cita.participantes) > 1 ? ` · ${cita.participantes} personas` : ""}`]
+	];
+	for (const [etiqueta, contenido] of celdasDetalle) {
+		const celda = contenido instanceof HTMLElement ? contenido : celdaTabla(contenido);
+		celda.dataset.label = etiqueta;
+		fila.append(celda);
+	}
 	const estadoCelda = document.createElement("td");
+	estadoCelda.dataset.label = "Estado";
 	const estado = document.createElement("select");
 	estado.setAttribute("aria-label", `Estado de la cita de ${titular.nombre || "clienta"} del ${fechaLegible(cita.fecha)}`);
 	for (const [valor, etiqueta] of [
@@ -3894,6 +4167,15 @@ function crearFilaCita(cita) {
 	estado.value = cita.estado;
 	estadoCelda.append(estado);
 	const accionCelda = document.createElement("td");
+	accionCelda.dataset.label = "Acción";
+	if (citaActiva) {
+		const cobrar = document.createElement("button");
+		cobrar.type = "button";
+		cobrar.className = "caja-exportar agenda-cobrar";
+		cobrar.textContent = "Cobrar";
+		cobrar.addEventListener("click", () => prepararCobroCita(cita));
+		accionCelda.append(cobrar);
+	}
 	const urlGoogleCalendar = googleCalendarUrlCita(cita, titular);
 	if (urlGoogleCalendar) {
 		const googleCalendar = document.createElement("a");
@@ -4112,7 +4394,7 @@ function incrementarHistorial(datos, titular, referidaPor = "") {
 	};
 }
 
-async function cambiarEstadoCita(cita, nuevoEstado, evidencia = null) {
+async function cambiarEstadoCita(cita, nuevoEstado, evidencia = null, movimientoVinculado = null) {
 	const sesion = validarSesionAdmin();
 	if (!sesion.ok) throw new Error(sesion.mensaje);
 	const citaRef = doc(db, "citas", cita.id);
@@ -4155,6 +4437,11 @@ async function cambiarEstadoCita(cita, nuevoEstado, evidencia = null) {
 		}));
 	const idsOcupacion = Array.isArray(cita.ocupacionIds) ? cita.ocupacionIds : [];
 	const ocupacionRefs = idsOcupacion.map((id) => doc(db, "agenda_ocupacion", id));
+	const movimientoRef = movimientoVinculado?.id
+		? doc(db, "movimientos", movimientoVinculado.id)
+		: movimientoVinculado
+			? doc(collection(db, "movimientos"))
+			: null;
 
 	await runTransaction(db, async (transaccion) => {
 		const reservaSnapshot = await transaccion.get(citaRef);
@@ -4244,6 +4531,10 @@ async function cambiarEstadoCita(cita, nuevoEstado, evidencia = null) {
 				fotoEvidenciaBase64: typeof evidencia?.fotoEvidenciaBase64 === "string" ? evidencia.fotoEvidenciaBase64 : ""
 			}, { merge: true });
 			transaccion.update(citaRef, { estado: nuevoEstado, atendidaEn: serverTimestamp(), actualizadaEn: serverTimestamp() });
+			if (movimientoVinculado && movimientoRef) {
+				if (movimientoVinculado.id) transaccion.update(movimientoRef, movimientoVinculado.datos);
+				else transaccion.set(movimientoRef, movimientoVinculado.datos);
+			}
 		} else if (nuevoEstado === "cancelada") {
 			for (let indice = 0; indice < ocupacionRefs.length; indice += 1) {
 				if (ocupacionSnapshots[indice].exists()) transaccion.delete(ocupacionRefs[indice]);
@@ -4274,8 +4565,41 @@ async function cambiarEstadoCita(cita, nuevoEstado, evidencia = null) {
 	});
 }
 
+function escucharResumenCitas(usuario) {
+	if (cancelarResumenCitas) cancelarResumenCitas();
+	const consulta = query(citasRef, where("estado", "in", ["solicitada", "confirmada"]));
+	cancelarResumenCitas = onSnapshot(consulta, (snapshot) => {
+		if (!usuarioActual || usuarioActual.uid !== usuario.uid || citasAgendaCargadas) return;
+		citasResumenPendientes = snapshot.docs.map((documento) => ({
+			...documento.data(),
+			id: documento.id
+		}));
+		actualizarSelectoresCita();
+		actualizarContadoresRapidos();
+	}, (error) => {
+		console.error("No se pudo cargar el resumen de citas pendientes.", error);
+		citasAdminMensaje.textContent = "No se pudo cargar el resumen de citas pendientes.";
+		citasAdminMensaje.classList.add("es-error");
+	});
+}
+
+function actualizarCitaLocalAtendida(citaId) {
+	citasAgenda = citasAgenda.map((cita) => cita.id === citaId
+		? { ...cita, estado: "atendida", atendidaEn: new Date() }
+		: cita);
+	citasResumenPendientes = citasResumenPendientes.filter((cita) => cita.id !== citaId);
+	actualizarSelectoresCita();
+	actualizarContadoresRapidos();
+	if (citasAgendaCargadas) renderizarCitas();
+}
+
 function escucharCitas(usuario) {
 	if (cancelarCitas) cancelarCitas();
+	if (cancelarResumenCitas) {
+		cancelarResumenCitas();
+		cancelarResumenCitas = null;
+	}
+	citasAgendaCargadas = true;
 	citasAdminMensaje.textContent = "Cargando citas…";
 	cancelarCitas = onSnapshot(citasRef, async (snapshot) => {
 		if (!usuarioActual || usuarioActual.uid !== usuario.uid) return;
@@ -4287,10 +4611,15 @@ function escucharCitas(usuario) {
 			}));
 			if (!usuarioActual || usuarioActual.uid !== usuario.uid) return;
 			citasAgenda = cargadas;
+			citasResumenPendientes = cargadas.filter((cita) =>
+				["solicitada", "confirmada"].includes(String(cita.estado || "").toLowerCase())
+			);
+			actualizarSelectoresCita();
 			renderizarCitas();
 			renderizarHistorialGarantias();
 			citasAdminMensaje.textContent = mensajeCitaPersistente;
-			await cargarEstadisticasAgenda(citasAgenda);
+			actualizarContadoresRapidos();
+			if (modulosCargados.estadisticas) await cargarEstadisticasAgenda(citasAgenda);
 		} catch (error) {
 			console.error("No se pudieron cargar los datos de agenda.", error);
 			if (pedirReconectarFirestore(error)) {
@@ -4999,6 +5328,10 @@ onAuthStateChanged(auth, (user) => {
 		cancelarCitas();
 		cancelarCitas = null;
 	}
+	if (cancelarResumenCitas) {
+		cancelarResumenCitas();
+		cancelarResumenCitas = null;
+	}
 	if (cancelarConfigAgenda) {
 		cancelarConfigAgenda();
 		cancelarConfigAgenda = null;
@@ -5007,6 +5340,21 @@ onAuthStateChanged(auth, (user) => {
 		cancelarFidelidad();
 		cancelarFidelidad = null;
 	}
+	if (cancelarCatalogo) {
+		cancelarCatalogo();
+		cancelarCatalogo = null;
+	}
+	modulosCargados = {
+		inventario: false,
+		estadisticas: false,
+		agenda: false,
+		club: false,
+		catalogo: false,
+		fidelidad: false
+	};
+	movimientosHistoricosCargados = false;
+	movimientosFechaConsultada = "";
+	citasAgendaCargadas = false;
 
 	if (user && !CORREOS_ADMIN.has((user.email || "").toLowerCase())) {
 		cuentaRechazada = true;
@@ -5027,6 +5375,7 @@ onAuthStateChanged(auth, (user) => {
 	usuarioActual = user;
 	if (!user) {
 		movimientos = [];
+		citasResumenPendientes = [];
 		inventario = [];
 		renderizarInventario();
 		clientas = [];
@@ -5034,10 +5383,6 @@ onAuthStateChanged(auth, (user) => {
 		citasAgenda = [];
 		catalogoDisenos = [];
 		imgbbApiKey = "";
-		if (cancelarCatalogo) {
-			cancelarCatalogo();
-			cancelarCatalogo = null;
-		}
 		if (catalogoAdminGrid) catalogoAdminGrid.replaceChildren();
 		if (catalogoAdminVacio) catalogoAdminVacio.hidden = false;
 		if (catalogoImgbbSection) catalogoImgbbSection.hidden = true;
@@ -5048,6 +5393,9 @@ onAuthStateChanged(auth, (user) => {
 		if (adminRailFab) adminRailFab.classList.remove("is-visible");
 		if (adminRailBackdrop) adminRailBackdrop.hidden = true;
 		tabla.replaceChildren();
+		for (const selector of citasResumenSelectores) {
+			selector.replaceChildren(new Option("Sin cita vinculada", ""));
+		}
 		agendaCitasLista.replaceChildren();
 		agendaCitasVacio.hidden = false;
 		if (garantiasLista) garantiasLista.replaceChildren();
@@ -5079,16 +5427,10 @@ onAuthStateChanged(auth, (user) => {
 	app.removeAttribute("inert");
 	void cargarTasasFirestore(user, form.elements.fecha.value);
 	escucharMovimientos(user);
-	escucharInventario(user);
-	escucharCitas(user);
-	escucharFidelidad(user);
-	cargarConfiguracionAgenda();
-	escucharConfigAgenda(user);
-	void cargarConfigImgBB();
+	escucharResumenCitas(user);
 	if (catalogoImgbbSection) {
 		catalogoImgbbSection.hidden = (user.email || "").trim().toLowerCase() !== "riveromaikel65@gmail.com";
 	}
-	escucharCatalogoDisenos(user);
 }, (error) => {
 	console.error("No se pudo verificar la sesión de Firebase Authentication.", error);
 	usuarioActual = null;

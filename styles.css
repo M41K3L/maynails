@@ -376,6 +376,69 @@ footer{padding:34px 8%;background:var(--fondo);color:var(--texto-suave);font-siz
 @media(max-width:700px){.agenda-admin-form{grid-template-columns:repeat(2,minmax(0,1fr))}.agenda-referidas-cabecera{align-items:flex-start;flex-direction:column}.agenda-metricas{grid-template-columns:1fr}.agenda-estadisticas-grid{grid-template-columns:1fr}}
 @media(max-width:420px){.agenda-campos,.agenda-servicios,.agenda-admin-form{grid-template-columns:1fr}.agenda-grupo{padding:14px}.agenda-dias{grid-column:auto}.agenda-bloqueos-lista li{align-items:flex-start;flex-direction:column}}
 
+@media(max-width:768px){
+  .agenda-bloque-citas-activas{
+    padding-left:58px;
+    padding-bottom:64px;
+  }
+  .agenda-citas-activas-tabla{
+    min-width:0;
+    width:100%;
+    border-collapse:separate;
+    border-spacing:0 12px;
+  }
+  .agenda-citas-activas-tabla thead{display:none}
+  .agenda-citas-activas-tabla tbody tr{
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:0 12px;
+    padding:10px 12px;
+    border:1px solid var(--borde);
+    border-radius:12px;
+    background:var(--superficie);
+    box-shadow:0 4px 14px rgba(0,0,0,.08);
+  }
+  .agenda-citas-activas-tabla tbody td{
+    display:grid;
+    grid-template-columns:minmax(76px,auto) minmax(0,1fr);
+    align-items:start;
+    gap:8px;
+    min-width:0;
+    padding:8px 0;
+    border-bottom:1px solid var(--borde);
+    overflow-wrap:anywhere;
+    font-size:.82rem;
+  }
+  .agenda-citas-activas-tabla tbody td::before{
+    content:attr(data-label);
+    color:var(--rosa);
+    font-size:.72rem;
+    font-weight:600;
+  }
+  .agenda-citas-activas-tabla tbody td[data-label="Fecha y hora"],
+  .agenda-citas-activas-tabla tbody td[data-label="Acción"]{
+    grid-column:1/-1;
+  }
+  .agenda-citas-activas-tabla tbody td[data-label="Fecha y hora"]{
+    font-weight:600;
+  }
+  .agenda-citas-activas-tabla tbody td[data-label="Acción"]{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:7px;
+    padding:10px 0 2px;
+    border-bottom:0;
+  }
+  .agenda-citas-activas-tabla tbody td[data-label="Acción"]::before{
+    flex-basis:100%;
+  }
+  .agenda-citas-activas-tabla tbody td[data-label="Acción"] .caja-exportar,
+  .agenda-citas-activas-tabla tbody td[data-label="Acción"] .caja-cita-eliminar{
+    margin:0;
+  }
+}
+
 .caja-tasas-form{grid-template-columns:repeat(3,minmax(0,1fr)) auto}
 .caja-metodos:not(.caja-egresos-categorias) .caja-metodos-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
 .caja-filtros-historial{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:end;gap:14px;margin:0 0 22px}
@@ -1473,7 +1536,7 @@ dialog [class*="watermark"],
   .admin-rail-fab {
     position: fixed;
     left: max(12px, env(safe-area-inset-left));
-    bottom: max(16px, env(safe-area-inset-bottom));
+    bottom: max(24px, calc(env(safe-area-inset-bottom) + 8px));
     z-index: 48;
     display: grid;
     place-items: center;

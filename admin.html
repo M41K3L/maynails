@@ -182,6 +182,14 @@
 					<label>Servicio / concepto
 						<input name="concepto" type="text" maxlength="120" required>
 					</label>
+					<label>Teléfono de clienta (opcional)
+						<input name="telefono" type="tel" inputmode="tel" maxlength="24" autocomplete="off">
+					</label>
+					<label class="caja-cita-vinculo">Vincular a cita pendiente (opcional)
+						<select name="citaId">
+							<option value="">Sin cita vinculada</option>
+						</select>
+					</label>
 					<div id="editar-categoria-servicio-campo" class="caja-categorias-gasto-contenedor">
 						<span class="caja-gasto-titulo">Servicios realizados (puedes seleccionar varios)</span>
 						<input type="hidden" name="categoria">
@@ -245,6 +253,14 @@
 					</label>
 					<label>Concepto / Clienta
 						<input name="concepto" type="text" maxlength="120" placeholder="Ej. Manicura — Ana" required>
+					</label>
+					<label>Teléfono de clienta (opcional)
+						<input name="telefono" type="tel" inputmode="tel" maxlength="24" autocomplete="off">
+					</label>
+					<label class="caja-cita-vinculo">Vincular a cita pendiente (opcional)
+						<select name="citaId">
+							<option value="">Sin cita vinculada</option>
+						</select>
 					</label>
 					<div id="categoria-servicio-campo" class="caja-categorias-gasto-contenedor">
 						<span class="caja-gasto-titulo">Servicios realizados (puedes seleccionar varios)</span>
@@ -799,7 +815,7 @@
 					<div class="agenda-bloque-citas-activas">
 						<h3 class="agenda-subtitulo-citas">Citas activas y próximas (<span id="cont-citas-activas">0</span>)</h3>
 						<div class="caja-tabla-contenedor">
-							<table class="caja-tabla agenda-citas-tabla">
+							<table class="caja-tabla agenda-citas-tabla agenda-citas-activas-tabla">
 								<thead><tr><th>Fecha y hora</th><th>Clienta</th><th>Servicios</th><th>Modalidad / dirección</th><th>Duración</th><th>Estado</th><th>Acción</th></tr></thead>
 								<tbody id="agenda-citas-lista"></tbody>
 							</table>
