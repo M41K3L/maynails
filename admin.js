@@ -122,9 +122,11 @@ const inventarioRef = collection(db, "inventario");
 const TASAS_STORAGE_KEY = "maynails-tasas-caja";
 let movimientos = [];
 let movimientosHistoricosCargados = false;
+let movimientosHistoricosListos = false;
 let movimientosFechaConsultada = "";
 let inventario = [];
 let cancelarInventario = null;
+let fidelidadCargada = false;
 let guardandoInventario = false;
 let codigoInventarioEditadoManualmente = false;
 let historialAbierto = false;
@@ -667,6 +669,7 @@ function actualizarGraficas() {
 		return;
 	}
 
+	const leyendaEnMovil = window.matchMedia("(max-width: 768px)").matches;
 	const periodo = graficasPeriodo ? graficasPeriodo.value : "mes";
 	const mesActual = fechaLocal().slice(0, 7);
 
@@ -803,6 +806,7 @@ function actualizarGraficas() {
 			options: {
 				responsive: true,
 				maintainAspectRatio: false,
+				layout: { padding: { left: 8, right: 12, top: 8, bottom: 8 } },
 				plugins: {
 					legend: {
 						position: "top",
@@ -824,7 +828,12 @@ function actualizarGraficas() {
 						grid: { color: "rgba(230, 211, 209, 0.4)" }
 					},
 					x: {
-						ticks: { font: { size: 10 } },
+						ticks: {
+							autoSkip: true,
+							maxRotation: 0,
+							minRotation: 0,
+							font: { size: 10 }
+						},
 						grid: { display: false }
 					}
 				}
@@ -897,8 +906,8 @@ function actualizarGraficas() {
 				cutout: "62%",
 				plugins: {
 					legend: {
-						position: "right",
-						labels: { boxWidth: 10, font: { size: 10, family: "Arial, sans-serif" } }
+						position: leyendaEnMovil ? "bottom" : "right",
+						labels: { boxWidth: 10, font: { size: leyendaEnMovil ? 11 : 10, family: "Arial, sans-serif" } }
 					},
 					tooltip: {
 						callbacks: {
@@ -952,8 +961,8 @@ function actualizarGraficas() {
 				cutout: "62%",
 				plugins: {
 					legend: {
-						position: "right",
-						labels: { boxWidth: 10, font: { size: 10, family: "Arial, sans-serif" } }
+						position: leyendaEnMovil ? "bottom" : "right",
+						labels: { boxWidth: 10, font: { size: leyendaEnMovil ? 11 : 10, family: "Arial, sans-serif" } }
 					},
 					tooltip: {
 						callbacks: {
@@ -1004,6 +1013,10 @@ function renderizarHistorial() {
 	const fechaFiltro = filtroFechaMovimiento.value;
 	const mesFiltro = filtroMesMovimiento.value;
 	if (tipoFiltro || fechaFiltro || mesFiltro) establecerHistorialAbierto(true);
+	if (historialAbierto && usuarioActual) {
+		asegurarMovimientosHistoricos();
+		asegurarFidelidad(usuarioActual);
+	}
 	const filtrados = movimientos.filter((movimiento) =>
 		(!tipoFiltro || tipoFiltro === "todos" || movimiento.tipo === tipoFiltro) &&
 		(!fechaFiltro || normalizarFechaMovimiento(movimiento.fecha) === fechaFiltro) &&
@@ -1050,7 +1063,14 @@ function renderizarHistorial() {
 		botonEditar.className = "caja-editar";
 		botonEditar.textContent = "Editar";
 		botonEditar.setAttribute("aria-label", `Editar movimiento: ${movimiento.concepto}`);
-		const esDeudaVinculada = Boolean(movimiento.esFiado || movimiento.esCuentaPorPagar || movimiento.esAbonoCuentaPorPagar);
+		const estadoVinculoDeuda = estadoVinculoDeudaMovimiento(movimiento);
+		const esDeudaVinculada = Boolean(
+			movimiento.esFiado ||
+			movimiento.esCuentaPorPagar ||
+			movimiento.esAbonoCuentaPorPagar ||
+			movimiento.esAbonoDeuda ||
+			estadoVinculoDeuda !== "ninguno"
+		);
 		botonEditar.disabled = esDeudaVinculada;
 		botonEditar.title = esDeudaVinculada ? "Los movimientos vinculados a deudas no se editan desde el historial." : "";
 		if (!esDeudaVinculada) botonEditar.addEventListener("click", () => editarMovimiento(movimiento.id));
@@ -1059,14 +1079,62 @@ function renderizarHistorial() {
 		botonEliminar.className = "caja-eliminar";
 		botonEliminar.textContent = "Eliminar";
 		botonEliminar.setAttribute("aria-label", `Eliminar movimiento: ${movimiento.concepto}`);
-		botonEliminar.disabled = esDeudaVinculada;
-		botonEliminar.title = esDeudaVinculada ? "No se pueden eliminar movimientos vinculados a deudas desde el historial." : "";
-		if (!esDeudaVinculada) botonEliminar.addEventListener("click", () => eliminarMovimiento(movimiento.id));
+		const esAbonoHuerfano = estadoVinculoDeuda === "huerfano";
+		botonEliminar.disabled = esDeudaVinculada && !esAbonoHuerfano;
+		botonEliminar.title = esAbonoHuerfano
+			? "Este abono pertenece a una deuda que ya fue eliminada."
+			: esDeudaVinculada
+				? "No se pueden eliminar movimientos vinculados a deudas desde el historial."
+				: "";
+		if (!botonEliminar.disabled) {
+			botonEliminar.addEventListener("click", () => eliminarMovimiento(movimiento.id, esAbonoHuerfano));
+		}
 		accion.append(botonEditar, botonEliminar);
 		fila.append(accion);
 		tabla.append(fila);
 	}
+
 	establecerHistorialAbierto(historialAbierto);
+}
+
+function estadoVinculoDeudaMovimiento(movimiento) {
+	const idsVinculados = [
+		movimiento.cuentaPorPagarId,
+		movimiento.cuentaId,
+		movimiento.deudaId,
+		movimiento.clientaDocId,
+		movimiento.fidelidadId,
+		movimiento.origen
+	].filter((id) => typeof id === "string" && id.trim());
+	const tieneVinculoDeuda = Boolean(
+		movimiento.esAbonoCuentaPorPagar ||
+		movimiento.esAbonoDeuda ||
+		idsVinculados.length
+	);
+	if (!tieneVinculoDeuda) return "ninguno";
+	if (movimiento.esFiado || movimiento.esCuentaPorPagar) return "asociado";
+
+	const referenciasCuenta = [
+		movimiento.cuentaPorPagarId,
+		movimiento.cuentaId,
+		movimiento.deudaId,
+		movimiento.origen
+	].filter((id) => typeof id === "string" && id.trim());
+	const referenciasClienta = [
+		movimiento.clientaDocId,
+		movimiento.fidelidadId,
+		movimiento.deudaId,
+		movimiento.origen
+	].filter((id) => typeof id === "string" && id.trim());
+	if (!movimientosHistoricosListos || !fidelidadCargada) return "verificando";
+
+	const existeCuenta = referenciasCuenta.some((id) =>
+		movimientos.some((item) => item.id === id && item.esCuentaPorPagar)
+	);
+	const existeClienta = referenciasClienta.some((id) =>
+		clientas.some((item) => item.docId === id)
+	);
+	return existeCuenta || existeClienta ? "asociado" : "huerfano";
 }
 
 function formatoBolivares(monto) {
@@ -1203,6 +1271,47 @@ function renderizar() {
 	actualizarContadoresRapidos();
 }
 
+async function eliminarDeudaClienta(clienta, boton) {
+	if (!esAdministradora() || boton.disabled) return;
+	if (!window.confirm(`¿Eliminar el saldo pendiente de ${clienta.nombre}?`)) return;
+	boton.disabled = true;
+	try {
+		const { abonos, eliminarAbonos } = await elegirTratamientoAbonos("cuentasPorCobrar", clienta.docId);
+		await actualizarAbonosVinculados(
+			"cuentasPorCobrar",
+			clienta.docId,
+			abonos,
+			eliminarAbonos,
+			{
+				tipo: "actualizar",
+				ref: doc(db, "fidelidad", clienta.docId),
+				datos: {
+					saldoPendienteUsd: 0,
+					detalleDeuda: "",
+					fechaDeuda: "",
+					actualizadoEn: serverTimestamp()
+				}
+			}
+		);
+		clientas = clientas.map((item) => item.docId === clienta.docId
+			? { ...item, saldoPendienteUsd: 0, detalleDeuda: "", fechaDeuda: "" }
+			: item);
+		if (clientaClubActual?.docId === clienta.docId) {
+			clientaClubActual = clientas.find((item) => item.docId === clienta.docId);
+			actualizarEstadoDeudaFicha(clientaClubActual);
+		}
+		renderizarClientasDeuda();
+		renderizar();
+		establecerMensajeClub(
+			`Deuda eliminada${abonos.length ? (eliminarAbonos ? " junto con sus abonos." : "; sus abonos quedaron desvinculados.") : "."}`
+		);
+	} catch (error) {
+		console.error("No se pudo eliminar la deuda por cobrar.", error);
+		establecerMensajeClub(error instanceof Error ? error.message : "No se pudo eliminar la deuda por cobrar.", true);
+		boton.disabled = false;
+	}
+}
+
 function actualizarTotalCuentasPorPagar() {
 	const total = movimientos.reduce((suma, movimiento) => {
 		if (!movimiento.esCuentaPorPagar) return suma;
@@ -1300,8 +1409,126 @@ function renderizarCuentasPorPagar() {
 		const importes = document.createElement("p");
 		importes.className = "caja-cuenta-pagar-importes";
 		importes.textContent = `Monto original: ${formatoDinero.format(cuenta.montoUsd)} · Saldo pendiente: ${formatoDinero.format(cuenta.saldoPendientePagarUsd)}`;
-		tarjeta.append(cabecera, fecha, detalle, importes, crearControlAbonoCuentaPorPagar(cuenta));
+		const eliminar = document.createElement("button");
+		eliminar.type = "button";
+		eliminar.className = "caja-cita-eliminar";
+		eliminar.textContent = "Eliminar deuda";
+		eliminar.addEventListener("click", () => eliminarCuentaPorPagar(cuenta, eliminar));
+		tarjeta.append(cabecera, fecha, detalle, importes, crearControlAbonoCuentaPorPagar(cuenta), eliminar);
 		cuentasPorPagarLista.append(tarjeta);
+	}
+}
+
+async function obtenerAbonosVinculados(tipoDeuda, deudaId) {
+	const campos = tipoDeuda === "cuentaPorPagar"
+		? ["cuentaPorPagarId", "cuentaId", "deudaId", "origen"]
+		: ["clientaDocId", "fidelidadId", "deudaId", "origen"];
+	const documentos = new Map();
+	for (const campo of campos) {
+		const resultado = await getDocs(query(movimientosRef, where(campo, "==", deudaId)));
+		for (const documento of resultado.docs) {
+			if (documento.id === deudaId) continue;
+			const datos = documento.data();
+			const esAbono = tipoDeuda === "cuentaPorPagar"
+				? datos.esAbonoCuentaPorPagar === true ||
+					["cuentaPorPagarId", "cuentaId", "deudaId", "origen"].some((campoVinculo) => datos[campoVinculo] === deudaId)
+				: datos.esAbonoDeuda === true ||
+					(!datos.esFiado && ["clientaDocId", "fidelidadId", "deudaId", "origen"].some((campoVinculo) => datos[campoVinculo] === deudaId));
+			if (esAbono) documentos.set(documento.id, documento);
+		}
+	}
+	return [...documentos.values()];
+}
+
+function camposDesvincularAbono(tipoDeuda, datos, deudaId) {
+	const referencias = tipoDeuda === "cuentaPorPagar"
+		? ["cuentaPorPagarId", "cuentaId", "deudaId", "origen"]
+		: ["clientaDocId", "fidelidadId", "deudaId", "origen"];
+	const marcadores = tipoDeuda === "cuentaPorPagar"
+		? ["esAbonoCuentaPorPagar", "estadoDeuda"]
+		: ["esAbonoDeuda"];
+	return [
+		...referencias.filter((campo) => datos[campo] === deudaId),
+		...marcadores.filter((campo) => Object.hasOwn(datos, campo))
+	];
+}
+
+async function actualizarAbonosVinculados(tipoDeuda, deudaId, abonos, eliminarAbonos, accionDeuda) {
+	const tamanoLote = 450;
+	for (let inicio = 0; inicio < abonos.length; inicio += tamanoLote) {
+		const lote = abonos.slice(inicio, inicio + tamanoLote);
+		const batch = writeBatch(db);
+		for (const documento of lote) {
+			if (eliminarAbonos) {
+				batch.delete(documento.ref);
+				continue;
+			}
+			const datos = documento.data();
+			const desvincular = Object.fromEntries(
+				camposDesvincularAbono(tipoDeuda, datos, deudaId).map((campo) => [campo, deleteField()])
+			);
+			batch.update(documento.ref, desvincular);
+		}
+		if (inicio + lote.length === abonos.length && accionDeuda) {
+			if (accionDeuda.tipo === "eliminar") batch.delete(accionDeuda.ref);
+			else batch.update(accionDeuda.ref, accionDeuda.datos);
+		}
+		await batch.commit();
+	}
+	if (!abonos.length && accionDeuda) {
+		const batch = writeBatch(db);
+		if (accionDeuda.tipo === "eliminar") batch.delete(accionDeuda.ref);
+		else batch.update(accionDeuda.ref, accionDeuda.datos);
+		await batch.commit();
+	}
+	const idsAbonos = new Set(abonos.map((documento) => documento.id));
+	if (eliminarAbonos) {
+		movimientos = movimientos.filter((movimiento) => !idsAbonos.has(movimiento.id));
+	} else {
+		movimientos = movimientos.map((movimiento) => {
+			if (!idsAbonos.has(movimiento.id)) return movimiento;
+			const actualizado = { ...movimiento };
+			for (const campo of camposDesvincularAbono(tipoDeuda, actualizado, deudaId)) delete actualizado[campo];
+			return actualizado;
+		});
+	}
+}
+
+async function elegirTratamientoAbonos(tipoDeuda, deudaId) {
+	const abonos = await obtenerAbonosVinculados(tipoDeuda, deudaId);
+	if (!abonos.length) return { abonos, eliminarAbonos: false };
+	const eliminarAbonos = window.confirm(
+		`Esta deuda tiene ${abonos.length} ${abonos.length === 1 ? "abono registrado" : "abonos registrados"} en movimientos.\n\n` +
+		"Aceptar: eliminar también esos abonos.\nCancelar: conservarlos y desvincularlos de la deuda."
+	);
+	return { abonos, eliminarAbonos };
+}
+
+async function eliminarCuentaPorPagar(cuenta, boton) {
+	if (!esAdministradora() || boton.disabled) return;
+	if (!window.confirm(`¿Eliminar la deuda por pagar de ${cuenta.acreedor || "este acreedor"}?`)) return;
+	boton.disabled = true;
+	try {
+		const { abonos, eliminarAbonos } = await elegirTratamientoAbonos("cuentaPorPagar", cuenta.id);
+		await actualizarAbonosVinculados(
+			"cuentaPorPagar",
+			cuenta.id,
+			abonos,
+			eliminarAbonos,
+			{ tipo: "eliminar", ref: doc(db, "movimientos", cuenta.id) }
+		);
+		movimientos = movimientos.filter((movimiento) => movimiento.id !== cuenta.id);
+		renderizar();
+		mostrarMensajeCuentasPorPagar(
+			`Deuda eliminada${abonos.length ? (eliminarAbonos ? " junto con sus abonos." : "; sus abonos quedaron desvinculados.") : "."}`
+		);
+	} catch (error) {
+		console.error("No se pudo eliminar la deuda por pagar.", error);
+		mostrarMensajeCuentasPorPagar(
+			error instanceof Error ? error.message : "No se pudo eliminar la deuda por pagar.",
+			true
+		);
+		boton.disabled = false;
 	}
 }
 
@@ -1720,6 +1947,7 @@ function escucharMovimientos(usuario, cargarHistorico = false) {
 	if (cancelarMovimientos) cancelarMovimientos();
 	movimientos = [];
 	movimientosHistoricosCargados = cargarHistorico;
+	movimientosHistoricosListos = false;
 	movimientosFechaConsultada = cargarHistorico ? "" : fechaResumen.value;
 	renderizar();
 	mostrarMensaje("Cargando movimientos…", false);
@@ -1770,6 +1998,7 @@ function escucharMovimientos(usuario, cargarHistorico = false) {
 				timestampMs(b.createdAt) - timestampMs(a.createdAt) ||
 				b.id.localeCompare(a.id)
 			);
+		movimientosHistoricosListos = cargarHistorico;
 		actualizarResumen();
 		renderizarHistorial();
 		renderizarCuentasPorPagar();
@@ -1793,13 +2022,19 @@ function asegurarMovimientosHistoricos() {
 	}
 }
 
-async function eliminarMovimiento(id) {
+async function eliminarMovimiento(id, esAbonoHuerfano = false) {
 	if (!usuarioActual) return;
 	const movimiento = movimientos.find((item) => item.id === id);
-	if (!movimiento || !window.confirm(`¿Eliminar el movimiento "${movimiento.concepto}"?`)) return;
+	if (!movimiento) return;
+	const confirmacion = esAbonoHuerfano
+		? `Este abono pertenece a una deuda que ya fue eliminada.\n\n¿Eliminar el movimiento "${movimiento.concepto}"?`
+		: `¿Eliminar el movimiento "${movimiento.concepto}"?`;
+	if (!window.confirm(confirmacion)) return;
 
 	try {
 		await deleteDoc(doc(db, "movimientos", id));
+		movimientos = movimientos.filter((item) => item.id !== id);
+		renderizar();
 		mostrarMensaje("Movimiento eliminado.", false);
 	} catch (error) {
 		console.error("No se pudo eliminar el movimiento de Firestore.", error);
@@ -2620,6 +2855,13 @@ if (toggleGraficas) {
 if (graficasPeriodo) {
 	graficasPeriodo.addEventListener("change", actualizarGraficas);
 }
+let viewportGraficasEsMovil = window.matchMedia("(max-width: 768px)").matches;
+window.addEventListener("resize", () => {
+	const viewportEsMovil = window.matchMedia("(max-width: 768px)").matches;
+	if (viewportEsMovil === viewportGraficasEsMovil) return;
+	viewportGraficasEsMovil = viewportEsMovil;
+	if (usuarioActual) actualizarGraficas();
+});
 if (toggleClientasListado) {
 	toggleClientasListado.addEventListener("click", () => establecerClientasListadoAbierto(!clientasListadoAbierto));
 }
@@ -3614,6 +3856,14 @@ function renderizarClientasDeuda() {
 			abrirFichaClienta(clienta);
 		});
 		tarjeta.append(abrirFicha);
+		if (clienta.saldoPendienteUsd > 0) {
+			const eliminarDeuda = document.createElement("button");
+			eliminarDeuda.type = "button";
+			eliminarDeuda.className = "caja-cita-eliminar";
+			eliminarDeuda.textContent = "Eliminar deuda";
+			eliminarDeuda.addEventListener("click", () => eliminarDeudaClienta(clienta, eliminarDeuda));
+			tarjeta.append(eliminarDeuda);
+		}
 		clientasDeudaLista.append(tarjeta);
 	}
 	actualizarTotalCuentasPorCobrar();
@@ -3627,12 +3877,15 @@ function renderizarClientasDeuda() {
 
 function escucharFidelidad(usuario) {
 	if (cancelarFidelidad) cancelarFidelidad();
+	fidelidadCargada = false;
 	clientas = [];
 	renderizarClientasDeuda();
 	cancelarFidelidad = onSnapshot(fidelidadRef, (snapshot) => {
 		if (!usuarioActual || usuarioActual.uid !== usuario.uid) return;
+		fidelidadCargada = true;
 		clientas = snapshot.docs.map(datosDeTarjeta);
 		renderizarClientasDeuda();
+		renderizarHistorial();
 		if (clientaClubActual) {
 			const actualizada = clientas.find((clienta) => clienta.docId === clientaClubActual.docId);
 			if (actualizada) {
@@ -5353,7 +5606,9 @@ onAuthStateChanged(auth, (user) => {
 		fidelidad: false
 	};
 	movimientosHistoricosCargados = false;
+	movimientosHistoricosListos = false;
 	movimientosFechaConsultada = "";
+	fidelidadCargada = false;
 	citasAgendaCargadas = false;
 
 	if (user && !CORREOS_ADMIN.has((user.email || "").toLowerCase())) {

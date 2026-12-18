@@ -164,6 +164,10 @@
 		function renderizarFiltros() {
 			if (!filtrosContenedor) return;
 			filtrosContenedor.replaceChildren();
+			if (!disenosActivos.length) {
+				categoriaActual = "Todas";
+				return;
+			}
 			const categoriasDisponibles = ["Todas", ...new Set(disenosActivos.map((d) => d.servicio).filter(Boolean))];
 			for (const cat of categoriasDisponibles) {
 				const btn = document.createElement("button");
